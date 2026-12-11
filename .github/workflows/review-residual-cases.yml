@@ -1,0 +1,48 @@
+name: Review Monteria residual cases
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/review_residual_cases.py
+      - tests/test_residual_cases.py
+      - .github/workflows/review-residual-cases.yml
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'shapely>=2,<3' 'pyproj>=3.6,<4' requests
+      - run: python -m unittest discover -s tests -v
+      - uses: actions/download-artifact@v4
+        with:
+          name: monteria-local-direction-review
+          run-id: 48880659661
+          github-token: ${{ github.token }}
+          path: build/prior
+      - uses: actions/download-artifact@v4
+        with:
+          name: monteria-long-segment-review
+          run-id: 48879807949
+          github-token: ${{ github.token }}
+          path: build/roads
+      - name: Review each remaining conflict case
+        env:
+          GRAPHHOPPER_URL: ${{ vars.GRAPHHOPPER_URL }}
+          GRAPHHOPPER_PROFILE: ${{ vars.GRAPHHOPPER_PROFILE || 'bus' }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: python scripts/review_residual_cases.py --prior build/prior --roads build/roads
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: monteria-residual-review
+          path: artifacts/residual-cases/
+          retention-days: 7
+          if-no-files-found: warn
