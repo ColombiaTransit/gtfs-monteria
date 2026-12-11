@@ -5,7 +5,7 @@ from pathlib import Path
 import requests
 from shapely.geometry import Point
 from shapely.ops import substring
-from review_long_segments import (ll,line,samples,tangent,route_url,build_road_index,road_samples,compare,request,feature)
+from review_long_segments import (ll,xy,line,samples,tangent,route_url,build_road_index,road_samples,compare,request,feature)
 from review_local_directions import read_checked,ROAD_SHA,BAD,assemble,grouped_conflicts
 PRIOR_SHA="a3f439e4139bbcb00e0fb285b33c4ad1211c039d0d7f823e2605151713f8c208"
 # These are corridor cases from the report, not a general permission
@@ -72,14 +72,14 @@ def candidate(session,url,profile,g,left,right,index,long_case):
     for mode,pts,directed in modes:
         heads=None
         if directed:
-            vv=[tangent(g,g.project(Point(line([p,pts[-1]]).coords[0]))) if p!=pts[-1] else tangent(g,b) for p in pts]
+            vv=[tangent(g,g.project(Point(xy(p)))) if p!=pts[-1] else tangent(g,b) for p in pts]
             if any(v is None for v in vv):continue
             heads=[math.degrees(math.atan2(*v))%360 for v in vv]
         cs,r=request(session,url,profile,pts,heads)
         if not cs:
             attempts.append({"mode":mode,"accepted":False,**r});continue
         qa=assess(ref,cs,r["seconds"],index)
-        route=line(cs);positions=[route.project(Point(line([p,pts[-1]]).coords[0])) if p!=pts[-1] else route.length for p in pts]
+        route=line(cs);positions=[route.project(Point(xy(p))) if p!=pts[-1] else route.length for p in pts]
         qa["via_order_ok"]=all(x<y for x,y in zip(positions,positions[1:]))
         qa["accepted"]=qa["accepted"] and qa["via_order_ok"]
         attempts.append({"mode":mode,**qa})
@@ -88,7 +88,7 @@ def candidate(session,url,profile,g,left,right,index,long_case):
         # already reviewed geometry. Independently audit the joined section.
         out=[ll(ref.interpolate(0))]
         for c in cs+[ll(ref.interpolate(ref.length))]:
-            if Point(line([out[-1],c]).coords[0]).distance(Point(line([out[-1],c]).coords[-1]))>.001:out.append(c)
+            if math.dist(xy(out[-1]),xy(c))>.001:out.append(c)
         local=line(out)
         if any(x["status"] in BAD for x in road_samples(local,index,10)):continue
         # Check the junction with the untouched neighbors, too.
