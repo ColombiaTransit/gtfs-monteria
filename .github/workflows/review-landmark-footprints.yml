@@ -1,0 +1,48 @@
+name: Review Monteria landmark footprints
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/review_landmark_footprints.py
+      - tests/test_landmark_footprints.py
+      - research/landmark-object-review.csv
+      - .github/workflows/review-landmark-footprints.yml
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'shapely>=2,<3' 'pyproj>=3.6,<4' requests numpy
+      - run: python -m unittest discover -s tests -v
+      - uses: actions/download-artifact@v4
+        with:
+          name: monteria-stop-evidence
+          run-id: 48949291214
+          github-token: ${{ github.token }}
+          path: build/prior
+      - uses: actions/download-artifact@v4
+        with:
+          name: monteria-final-geometry
+          run-id: 48946232554
+          github-token: ${{ github.token }}
+          path: build/geometry
+      - name: Review mapped site footprints and API shape discrepancies
+        env:
+          API_OVERPASS: ${{ vars.API_OVERPASS }}
+        run: |
+          if [ -n "$API_OVERPASS" ]; then echo "::add-mask::$API_OVERPASS"; fi
+          python scripts/review_landmark_footprints.py --prior build/prior --geometry build/geometry/review.geojson
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: monteria-landmark-footprints
+          path: artifacts/landmark-footprints/
+          retention-days: 7
+          if-no-files-found: warn
