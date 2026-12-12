@@ -1,0 +1,45 @@
+name: Prepare Monteria editor prerelease alpha1
+on:
+  push:
+    branches: [prepare-editor-prerelease-alpha1]
+    paths: ['.github/workflows/prepare-editor-prerelease-alpha1.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Create unpublished prerelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=v0.1.0-alpha.1
+          existing="$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.tag_name == "v0.1.0-alpha.1") | [.id,.draft,.prerelease] | @tsv')"
+          if [[ -n "$existing" ]]; then
+            echo "Release already exists; no changes made."
+            printf '%s\n' "$existing"
+            exit 0
+          fi
+          cat > /tmp/notes.md <<'EOF'
+          First local editor preview, revision 2 (2026-12-12).
+
+          - 16 routes, 31 directions, 375 candidate stops, 757 direction stop visits.
+          - 277 trip records: 243 historical departure candidates and 34 frequency templates.
+          - Calendar: 2026-12-12 through 2027-03-11.
+          - MobilityData validator 8.0.1: 0 errors, 6 warnings (5 casing, 1 missing publisher contact).
+          - 61 repository unit tests passed.
+
+          Intended asset: gtfs-monteria-editor-preview.zip
+          SHA-256: f0f690fc350e1a97cf2832cbee0713cd7613150dfe7dee460141831b080da2c2
+
+          The asset is available locally and must be attached by a maintainer. The feed is not present in the repository. This release intentionally remains a draft pending source reuse clearance. Do not publish or mark latest before the publication gate is resolved.
+
+          Editor-only model, not verified public journey-planning data. Caño Viejo return and Sabanal both directions omitted; Furatena outside geometry scope. Stop coverage, operating times and operator assignment remain provisional. See research/editor-preview-v2.md.
+          EOF
+          gh release create "$tag" --draft --prerelease --latest=false --target "0300dbf4353c71d260751e83d435cbffe9f782ef" --title "Montería GTFS v0.1.0-alpha.1 — editor preview" --notes-file /tmp/notes.md
+          gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.tag_name == "v0.1.0-alpha.1") | {id,html_url,draft,prerelease,tag_name,assets:[.assets[].name]}'
