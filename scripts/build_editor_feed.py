@@ -10,6 +10,7 @@ from pyproj import Transformer
 
 GEOMETRY_SHA='09eed09a5ab5483afe0b358ab46b3a7da388927a9c0bc99bd4a92ea594ac7bc5'
 INPUT_SHA={'stops':'22069305d489c2102d8b4a30dc02867eceb08a2c98d887157dcd79eec8c011a0','times':'13cc943046ae2890c0568121f316545e081dd3f2d438355ca3be26de36d7a5b9','schedule':'f4752e32b32dadca592b22386d04ea3d7f66156c9763e28d32d22346513cbbdb'}
+V2_INPUT_SHA={**INPUT_SHA,'stops':'716c143b92f8fab7df4839f52e4668e9c3cfda237443dd587564782d206072f5','schedule':'541368a05b183340550764af88f8f1ca61d8782f7a2fccffe20151142c1cd72b'}
 START=dt.date(2026,12,12);END=dt.date(2027,3,11)
 # Fixed preview period only. If python-holidays is available, cross-check it.
 HOLIDAYS={dt.date(2026,12,25),dt.date(2027,1,1),dt.date(2027,1,11)}
@@ -19,9 +20,9 @@ FIELDS={'agency':['agency_id','agency_name','agency_url','agency_timezone','agen
 T=Transformer.from_crs(4326,32618,always_xy=True)
 def read_csv(p):
     with p.open(encoding='utf-8-sig',newline='') as f:return list(csv.DictReader(f))
-def checked(p,key):
+def checked(p,key,pins=INPUT_SHA):
     b=p.read_bytes()
-    if hashlib.sha256(b).hexdigest()!=INPUT_SHA[key]:raise ValueError('Unexpected '+key+' input')
+    if hashlib.sha256(b).hexdigest()!=pins[key]:raise ValueError('Unexpected '+key+' input')
     return b
 def sec(t):
     h,m,s=map(int,t.split(':'));return h*3600+m*60+s
@@ -40,14 +41,16 @@ def offsets(rows,parts,dwell):
 def main():
     ap=argparse.ArgumentParser()
     for k in ('geometry','stops','times','schedule','out'):ap.add_argument('--'+k,type=Path,required=True)
+    ap.add_argument('--revision',type=int,choices=(1,2),default=1)
     a=ap.parse_args();a.out.mkdir(parents=True,exist_ok=True)
-    for k in INPUT_SHA:checked(getattr(a,k),k)
+    pins=V2_INPUT_SHA if a.revision==2 else INPUT_SHA
+    for k in pins:checked(getattr(a,k),k,pins)
     with zipfile.ZipFile(a.geometry) as z:raw=z.read('review.geojson')
     if hashlib.sha256(raw).hexdigest()!=GEOMETRY_SHA:raise ValueError('Unexpected reviewed geometry')
     geo={(int(f['properties']['route_id']),f['properties']['direction']):f['geometry']['coordinates'] for f in json.loads(raw)['features'] if f['properties']['geometry_candidate']}
     times=json.loads(a.times.read_bytes());assert times['geometry_sha256']==GEOMETRY_SHA
     profiles={(r['route_id'],r['direction']):r['parts'] for r in times['directions']};assert set(geo)==set(profiles) and len(geo)==34
-    bydir=defaultdict(list);source=read_csv(a.stops);assert len(source)==795
+    bydir=defaultdict(list);source=read_csv(a.stops);assert len(source)==(800 if a.revision==2 else 795)
     for r in source:bydir[int(r['route_id']),r['direction']].append(r)
     assert set(bydir)==set(geo)
     for k,rs in bydir.items():
@@ -69,13 +72,14 @@ def main():
     for d,lo,hi in [('A_to_B',6*3600,18*3600),('B_to_A',7*3600,17*3600+1800)]:jobs[3,d].append(('weekday','freq',[(lo,hi,3600)]))
     for r in sched:
         if r['point_status']=='intermediate_candidate':intermediate.append(r);continue
-        if r['point_status']!='endpoint_label_match':held.append(r);continue
+        allowed={'endpoint_label_match'} | ({'editor_endpoint_hypothesis_v2'} if a.revision==2 else set())
+        if r['point_status'] not in allowed:held.append(r);continue
         sid='sunholiday' if r['source_day_label']=='Festivos' else 'weekday' if r['source_day_label']=='Hábil' else 'mon_sat'
         jobs[int(r['route_id']),r['direction_hypothesis']].append((sid,'exact',sec(r['time'])))
-    assert len(held)==48 and len(intermediate)==7
+    assert len(held)==(8 if a.revision==2 else 48) and len(intermediate)==7
     data={k:[] for k in FIELDS};url='https://github.com/ColombiaTransit/gtfs-monteria'
     data['agency']=[dict(agency_id='editor',agency_name='Montería - modelo de revisión',agency_url=url,agency_timezone='America/Bogota',agency_lang='es')]
-    data['feed_info']=[dict(feed_publisher_name='ColombiaTransit - revisión local',feed_publisher_url=url,feed_lang='es',feed_start_date=START.strftime('%Y%m%d'),feed_end_date=END.strftime('%Y%m%d'),feed_version='editor-20261212-alpha-local')]
+    data['feed_info']=[dict(feed_publisher_name='ColombiaTransit - revisión local',feed_publisher_url=url,feed_lang='es',feed_start_date=START.strftime('%Y%m%d'),feed_end_date=END.strftime('%Y%m%d'),feed_version=f'editor-20261212-alpha{a.revision}-local')]
     used_routes=set();used_services=set();stopmap={};qa=[];exact=0;freq=0;coverage=[]
     for (rid,d),cs in sorted(geo.items()):
         rs=bydir[rid,d];parts=profiles[rid,d];length=parts[-1]['to_m'];start=float(rs[0]['chainage_m']);end=float(rs[-1]['chainage_m']);gaps=[start,length-end]+[float(y['chainage_m'])-float(x['chainage_m']) for x,y in zip(rs,rs[1:])]
@@ -121,14 +125,14 @@ def main():
         assert all(sec(x['departure_time'])<sec(y['arrival_time']) and float(x['shape_dist_traveled'])<float(y['shape_dist_traveled']) for x,y in zip(rs,rs[1:]))
     for r in data['frequencies']:assert r['trip_id'] in tripids and sec(r['start_time'])<sec(r['end_time']) and r['headway_secs']>0;frows[r['trip_id']].append(r)
     for tid,rs in frows.items():assert sec(rs[0]['start_time'])==sec(trows[tid][0]['departure_time']) and all(sec(x['end_time'])<=sec(y['start_time']) for x,y in zip(rs,rs[1:]))
-    assert len(used_routes)==16 and len(qa)==29 and exact==203 and freq==34
+    assert len(used_routes)==16 and len(qa)==(31 if a.revision==2 else 29) and exact==(243 if a.revision==2 else 203) and freq==34
     target=a.out/'gtfs-monteria-editor-preview.zip'
     with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED) as z:
         for k,fields in FIELDS.items():
             buf=io.StringIO(newline='');w=csv.DictWriter(buf,fieldnames=fields,lineterminator='\n');w.writeheader();w.writerows(data[k]);z.writestr(k+'.txt',buf.getvalue().encode('utf-8'))
     with zipfile.ZipFile(target) as z:assert z.testzip() is None
     summary=dict(routes=len(used_routes),directions=len(qa),stops=len(stopmap),visits=sum(r['visits'] for r in coverage if r['included']),exact_departure_candidates=exact,frequency_templates=freq,frequency_rows=len(data['frequencies']),trips=len(data['trips']),stop_times=len(data['stop_times']),shape_points=len(data['shapes']),held_departure_candidates=len(held),held_intermediate_times=len(intermediate),omitted_directions=[r for r in coverage if not r['included']],calendar_start=str(START),calendar_end=str(END),holiday_basis=holiday_basis,holidays=[str(d) for d in sorted(HOLIDAYS)],local_checks='passed',canonical_validator='not run',public_release=False)
-    report=dict(summary=summary,inputs=INPUT_SHA,geometry_sha256=GEOMETRY_SHA,coverage=coverage,timing=qa,assumptions=['historical urban frequencies; airport weekdays only approximate hourly','2024 departure candidates only for endpoint-label hypotheses; no actual timing-point verification','15 s intermediate dwell, no terminal dwell','no continuous pickup/dropoff or fares','unverified operator; virtual editor agency','partial stop coverage; full geometry origin used to offset first mapped stop','no reuse rights established; local editor review only'])
+    report=dict(summary=summary,revision=a.revision,inputs=pins,geometry_sha256=GEOMETRY_SHA,coverage=coverage,timing=qa,assumptions=['historical urban frequencies; airport weekdays only approximate hourly','2024 departure candidates only for endpoint-label hypotheses; no actual timing-point verification', 'revision 2 adds Carrizal 41K4 and KM15 Parque/27K4 as editor-only location hypotheses, plus five source stop terminal candidates' if a.revision==2 else 'revision 1 baseline','15 s intermediate dwell, no terminal dwell','no continuous pickup/dropoff or fares','unverified operator; virtual editor agency','partial stop coverage; full geometry origin used to offset first mapped stop','no reuse rights established; local editor review only'])
     (a.out/'editor-preview-report.json').write_text(json.dumps(report,indent=2,ensure_ascii=False)+'\n')
     for name,rows in [('held-timetable-records',held+intermediate),('direction-coverage',coverage)]:
         with (a.out/(name+'.csv')).open('w',encoding='utf-8',newline='') as f:w=csv.DictWriter(f,fieldnames=list(rows[0]));w.writeheader();w.writerows(rows)
