@@ -1,0 +1,60 @@
+name: Compare public Monteria passenger API
+on:
+  push:
+    branches: [research/movisinu-apk-probe]
+    paths: ['.github/workflows/movisinu-public-api-comparison.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check previously documented public passenger API
+        run: |
+          mkdir -p movisinu-comparison
+          python - <<'PY'
+          import json, urllib.request, urllib.error, urllib.parse
+          from pathlib import Path
+          base = 'https://data.recaudarsinu.com'
+          report = {}
+          for path in ('/api/info', '/api/rutas', '/api/rutas/1', '/api/sentidos/1', '/api/paradas/1'):
+              info = {}
+              report[path] = info
+              try:
+                  with urllib.request.urlopen(base+path, timeout=15) as response:
+                      info['status'] = response.status
+                      payload = json.loads(response.read(2_000_000))
+                  info['type'] = type(payload).__name__
+                  if isinstance(payload,dict):
+                      info['keys'] = sorted(payload)
+                      if path == '/api/info':
+                          for key in ('company','navs'):
+                              items=payload.get(key)
+                              if isinstance(items,list):
+                                  info[key+'_count']=len(items)
+                                  if key=='navs':
+                                      info['public_link_hosts']=sorted({urllib.parse.urlsplit(str(i.get('link',''))).hostname or '' for i in items if isinstance(i,dict)})
+                      for key in ('paradas','rutas','sentidos','data'):
+                          if isinstance(payload.get(key),list):
+                              payload=payload[key]
+                              break
+                  if isinstance(payload,list):
+                      info['count']=len(payload)
+                      rows=[r for r in payload if isinstance(r,dict)]
+                      info['fields']=sorted(set(k for row in rows for k in row))
+                      if path == '/api/paradas/1':
+                          info['valid_coordinates']=sum(isinstance(r.get('latitud'),(float,int)) and isinstance(r.get('longitud'),(float,int)) and -90 <= r['latitud'] <= 90 and -180 <= r['longitud'] <= 180 and (r['latitud']!=0 or r['longitud']!=0) for r in rows)
+              except urllib.error.HTTPError as error:
+                  info['status']=error.code
+              except Exception as error:
+                  info['error']=type(error).__name__
+          print(json.dumps(report,indent=2))
+          Path('movisinu-comparison/report.json').write_text(json.dumps(report,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-api-comparison
+          path: movisinu-comparison/
+          retention-days: 7
