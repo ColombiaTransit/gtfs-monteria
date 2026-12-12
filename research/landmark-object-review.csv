@@ -1,0 +1,10 @@
+api_stop_id,osm_type,osm_id,landmark,reference_url,reference_lon,reference_lat,role
+5,way,547141859,Universidad de Córdoba,https://mapcarta.com/es/W547141859,-75.8617,8.79057,site
+6,way,545328315,Centro Comercial Buenavista,https://mapcarta.com/es/W545328315,-75.86133,8.77876,site
+7,node,4842621453,Homecenter,https://mapcarta.com/es/N4842621453,-75.86238,8.77746,point
+7,way,492213173,Parking Homecenter,https://mapcarta.com/es/W492213173,,,adjacent_parking
+8,way,492203634,Centro Comercial Places,https://mapcarta.com/es/W492203634,-75.86343,8.77626,site
+73,way,38977140,Hospital San Jerónimo,https://mapcarta.com/es/W38977140,-75.88033,8.74637,site
+74,way,1480400888,SENA Regional Montería,https://mapcarta.com/es/W1480400888,-75.87956,8.74832,site
+77,way,39256532,Centro Comercial Alamedas del Sinú,https://mapcarta.com/es/W39256532,-75.87375,8.76331,site
+104,way,39007619,Coliseo Miguel Happy Lora,https://mapcarta.com/W39007619,,,site
