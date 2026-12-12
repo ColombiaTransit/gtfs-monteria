@@ -19,22 +19,34 @@ jobs:
         run: |
           mkdir -p movisinu-report
           python - <<'PY'
-          import io, json, os, re, urllib.request, urllib.parse, zipfile
+          import gzip, io, json, os, re, urllib.request, urllib.parse, zipfile
           from pathlib import Path
           base = 'https://rs-mobile-app-users.op-tra.com/apps/siu-movisinu'
           report = {'requests': [], 'files': [], 'version': None}
           sources = {}
+          # Representative Android 15 native client, not a captured device UA.
+          android_headers = {
+              'User-Agent': 'Dalvik/2.1.0 (Linux; U; Android 15; sdk_gphone64_x86_64 Build/AP3A.241005.015)',
+              'Accept-Language': 'es-CO,es;q=0.5',
+              'Accept-Encoding': 'gzip',
+          }
+          report['native_header_profile'] = {'android_api': 35, 'apk_version': '2.0.2', 'basis': 'representative Android 15 runtime; exact device UA not captured', 'headers': android_headers}
           def fetch(url, limit):
               record = {'url': url.split('?')[0]}
               # Do not publish the client identifier in logs or artifacts.
               if 'configcat.com' in url:
                   record['url'] = 'ConfigCat public client configuration'
               try:
-                  req = urllib.request.Request(url, headers={'User-Agent':'Movisinu-source-research/1.0'})
+                  headers = android_headers if url.startswith(base+'/') else {'User-Agent':'Movisinu-source-research/1.0'}
+                  req = urllib.request.Request(url, headers=headers)
                   with urllib.request.urlopen(req, timeout=20) as response:
                       data = response.read(limit+1)
                       record.update(status=response.status, bytes=len(data))
                       if len(data)>limit: raise ValueError('size limit')
+                      if response.headers.get('Content-Encoding','').lower() == 'gzip':
+                          with gzip.GzipFile(fileobj=io.BytesIO(data)) as stream:
+                              data = stream.read(limit+1)
+                          if len(data)>limit: raise ValueError('decoded size limit')
                       return data
               except Exception as exc:
                   record['error'] = type(exc).__name__
@@ -70,7 +82,13 @@ jobs:
                                       total+=item.file_size
                       except (ValueError,zipfile.BadZipFile,RuntimeError) as exc:
                           report['archive_error']=type(exc).__name__
-              entry = fetch(root+'/remoteEntry.js', 8_000_000)
+                  if report['requests'][-1].get('status') in (401,403):
+                      report['access_blocked'] = True
+                      break
+              # Do not simulate a WebView UA: its installed Chromium version is unknown.
+              # A successful archive already supplies the module code.
+              if sources: break
+              entry = None
               if entry:
                   queue=[(root+'/remoteEntry.js',entry.decode('utf-8','replace'))]
                   visited=set()
