@@ -1,0 +1,116 @@
+name: Movisinu public app research
+on:
+  workflow_dispatch:
+  push:
+    branches: [research/movisinu-apk-probe]
+    paths: ['.github/workflows/movisinu-apk-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Inspect public app configuration and module
+        shell: bash
+        env:
+          # Public read-only client SDK identifier embedded in the Android shell.
+          CONFIGCAT_CLIENT: configcat-sdk-1/f27eCByWjUCNibhETR-FTQ/yv9_upf_hkOkmg69Mm9g0Q
+        run: |
+          mkdir -p movisinu-report
+          python - <<'PY'
+          import io, json, os, re, urllib.request, urllib.parse, zipfile
+          from pathlib import Path
+          base = 'https://rs-mobile-app-users.op-tra.com/apps/siu-movisinu'
+          report = {'requests': [], 'files': [], 'version': None}
+          sources = {}
+          def fetch(url, limit):
+              record = {'url': url.split('?')[0]}
+              # Do not publish the client identifier in logs or artifacts.
+              if 'configcat.com' in url:
+                  record['url'] = 'ConfigCat public client configuration'
+              try:
+                  req = urllib.request.Request(url, headers={'User-Agent':'Movisinu-source-research/1.0'})
+                  with urllib.request.urlopen(req, timeout=20) as response:
+                      data = response.read(limit+1)
+                      record.update(status=response.status, bytes=len(data))
+                      if len(data)>limit: raise ValueError('size limit')
+                      return data
+              except Exception as exc:
+                  record['error'] = type(exc).__name__
+                  if hasattr(exc,'code'): record['status']=exc.code
+              finally:
+                  report['requests'].append(record)
+              return None
+          for host in ('cdn-global.configcat.com','cdn-eu.configcat.com'):
+              raw = fetch('https://'+host+'/configuration-files/'+os.environ['CONFIGCAT_CLIENT']+'/config_v6.json', 2_000_000)
+              if not raw: continue
+              try:
+                  flag = json.loads(raw)['f']['movisinuLatestVersion']
+                  value = flag.get('v',{}).get('s')
+                  report['targeting_rules_present'] = bool(flag.get('r') or flag.get('p'))
+                  if isinstance(value,str) and re.fullmatch(r'[A-Za-z0-9._-]{1,80}',value) and value not in ('.','..'):
+                      report['version'] = value
+                      report['version_basis'] = 'default flag value; not user-specific'
+                      break
+              except (ValueError, KeyError, TypeError, AttributeError):
+                  pass
+          roots = [base]
+          if report['version']: roots.insert(0,base+'/'+report['version'])
+          for root in roots:
+              if root != base:
+                  raw = fetch(root+'/bundle.zip', 60_000_000)
+                  if raw:
+                      try:
+                          with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                              total = 0
+                              for item in z.infolist():
+                                  if item.filename.lower().endswith(('.js','.mjs','.json')) and item.file_size<=12_000_000 and total+item.file_size<=60_000_000:
+                                      sources[item.filename]=z.read(item).decode('utf-8','replace')
+                                      total+=item.file_size
+                      except (ValueError,zipfile.BadZipFile,RuntimeError) as exc:
+                          report['archive_error']=type(exc).__name__
+              entry = fetch(root+'/remoteEntry.js', 8_000_000)
+              if entry:
+                  queue=[(root+'/remoteEntry.js',entry.decode('utf-8','replace'))]
+                  visited=set()
+                  while queue and len(visited)<30:
+                      url, code=queue.pop(0)
+                      if url in visited: continue
+                      visited.add(url)
+                      sources[url]=code
+                      for relative in set(re.findall(r"""["']((?:\./|assets/)[A-Za-z0-9_./-]+\.(?:m?js))["']""",code)):
+                          target=urllib.parse.urljoin(url,relative)
+                          if target in visited or not target.startswith(root+'/') or len(queue)>=30: continue
+                          chunk=fetch(target,8_000_000)
+                          if chunk: queue.append((target,chunk.decode('utf-8','replace')))
+              if sources: break
+          urls=set()
+          operations=set()
+          terms = ['graphql','paraderos','paradas','stops','routes','rutas','shapes','frecuencias','horarios','timetable','itinerario','arrival','departures','vehiclePositions','headway','polyline','latitude','longitude']
+          for name,code in sources.items():
+              hits={term:len(re.findall(re.escape(term),code,re.I)) for term in terms}
+              report['files'].append({'name':name,'characters':len(code),'matches':{k:v for k,v in hits.items() if v}})
+              for url in re.findall(r"""https?://[A-Za-z0-9.-]+(?::[0-9]+)?(?:/[A-Za-z0-9_./-]*)?""",code):
+                  # Only publish hostnames and clearly transport-related endpoints; no query strings or tokens.
+                  parsed=urllib.parse.urlsplit(url)
+                  if not parsed.hostname or '.' not in parsed.hostname: continue
+                  urls.add(parsed.scheme+'://'+parsed.netloc)
+                  if re.search(r'/(?:graphql|api|routes|rutas|stops|paraderos|paradas)(?:/|$)',parsed.path,re.I):
+                      if all(len(segment)<45 for segment in parsed.path.split('/')):
+                          urls.add(parsed.scheme+'://'+parsed.netloc+parsed.path)
+              operations.update(re.findall(r'\b(?:query|mutation|subscription)\s+([A-Za-z_][A-Za-z0-9_]{2,100})\s*[(\{]',code))
+          report['candidate_urls']=sorted(urls)
+          report['graphql_operation_names']=sorted(operations)
+          report['module_available']=bool(sources)
+          Path('movisinu-report/probe.json').write_text(json.dumps(report,indent=2,ensure_ascii=False))
+          print(json.dumps(report,indent=2,ensure_ascii=False))
+          PY
+      - name: Upload research summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: movisinu-research
+          path: movisinu-report/
+          if-no-files-found: error
+          retention-days: 7
