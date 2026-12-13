@@ -1,0 +1,606 @@
+name: Refresh validated Movisinu v1.0.0 draft
+on:
+  push:
+    branches: [release/movisinu-three-month-calendar]
+    paths: ['.github/workflows/refresh-movisinu-release.yml']
+permissions:
+  contents: write
+concurrency:
+  group: refresh-movisinu-v1-draft
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Download and verify official manifest and GTFS
+        run: |
+          mkdir -p work/feed summary
+          python - <<'PY'
+          import collections, csv, datetime, hashlib, io, json, re, urllib.request, zipfile
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          root = 'https://gtfs.op-tra.com/'
+          files = ('agency.txt','calendar.txt','calendar_dates.txt','feed_info.txt','routes.txt','shapes.txt','stop_times.txt','stops.txt','trips.txt')
+          def download(path, limit):
+              url = root + path
+              request = urllib.request.Request(url, headers={'User-Agent':'ColombiaTransit GTFS research/1.0'})
+              with urllib.request.urlopen(request, timeout=60) as response:
+                  if response.geturl() != url:
+                      raise ValueError('Unexpected redirect: '+path)
+                  data = response.read(limit+1)
+                  if len(data)>limit: raise ValueError('Size limit exceeded: '+path)
+                  return data
+          manifest=json.loads(download('gtfs/latest.json', 100_000))
+          version=manifest['version']
+          if not re.fullmatch(r'v[0-9]{14}',version): raise ValueError('Unexpected version format')
+          prefix='gtfs/'+version+'/'
+          if manifest['basePath']!=prefix: raise ValueError('Unexpected basePath')
+          checks={}
+          tables={}
+          for filename in files:
+              if filename not in manifest['files']: raise ValueError('Missing manifest entry: '+filename)
+              expected=manifest['checksums'][filename]
+              if not re.fullmatch(r'sha256:[a-f0-9]{64}',expected): raise ValueError('Invalid checksum: '+filename)
+              data=download(prefix+filename,100_000_000)
+              actual='sha256:'+hashlib.sha256(data).hexdigest()
+              if actual!=expected: raise ValueError('Checksum mismatch: '+filename)
+              Path('work/feed',filename).write_bytes(data)
+              tables[filename]=list(csv.DictReader(io.StringIO(data.decode('utf-8-sig'))))
+              checks[filename]=actual
+          with zipfile.ZipFile('work/gtfs-movisinu.zip','w',zipfile.ZIP_DEFLATED) as z:
+              for filename in files:
+                  z.write(Path('work/feed',filename),filename)
+          now=datetime.datetime.now(ZoneInfo('America/Bogota')).date()
+          calendar=tables['calendar.txt']
+          end=max(datetime.datetime.strptime(r['end_date'],'%Y%m%d').date() for r in calendar)
+          days=(end-now).days
+          trips=tables['trips.txt']
+          routes=tables['routes.txt']
+          active={r['route_id'] for r in trips}
+          report={
+              'source':root+'gtfs/latest.json','version':version,'updated_at':manifest.get('updatedAt'),
+              'baseline_version':'v20261206145340','version_changed_since_baseline':version!='v20261206145340',
+              'checksums_verified':checks,
+              'row_counts':{k:len(v) for k,v in tables.items()},
+              'route_ids_with_trips':len(active),
+              'line_numbers_with_trips':len({r['route_short_name'] for r in routes if r['route_id'] in active}),
+              'shape_ids':len({r['shape_id'] for r in tables['shapes.txt']}),
+              'trips_by_service':dict(collections.Counter(r['service_id'] for r in trips)),
+              'calendar_end':end.isoformat(),'calendar_days_remaining':days,
+              'publication':'No release or raw feed artifact: reuse permission pending'
+          }
+          Path('summary/source-check.json').write_text(json.dumps(report,indent=2)+'\n')
+          print(json.dumps(report,indent=2))
+          if days<0: print('::warning::Official calendar has expired')
+          elif days<=30: print('::warning::Official calendar ends within 30 days')
+          PY
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Validate with MobilityData GTFS Validator
+        run: |
+          curl --fail --location --retry 2 -o work/validator.jar https://github.com/MobilityData/gtfs-validator/releases/download/v8.0.1/gtfs-validator-8.0.1-cli.jar
+          echo '19293ddd9b6f954f216d4f12054bd8a3232921751c4484339e339764a91000e2  work/validator.jar' | sha256sum --check
+          set +e
+          java -jar work/validator.jar -i work/gtfs-movisinu.zip -o work/validation > work/validator.log 2>&1
+          rc=$?
+          set -e
+          python - "$rc" <<'PY'
+          import json, sys, collections
+          from pathlib import Path
+          rc=int(sys.argv[1])
+          report=Path('work/validation/report.json')
+          if not report.is_file():
+              print('::error::Validator did not create report.json')
+              sys.exit(1)
+          data=json.loads(report.read_text())
+          notices=data.get('notices')
+          if not isinstance(notices,list): raise ValueError('Unknown validator report schema')
+          counts=collections.Counter()
+          categories=[]
+          for n in notices:
+              severity=str(n.get('severity','UNKNOWN')).upper()
+              count=n.get('totalNotices',len(n.get('sampleNotices',[])))
+              counts[severity]+=count
+              categories.append({'code':n.get('code'),'severity':severity,'count':count})
+          result={'exit_code':rc,'counts':dict(counts),'categories':categories}
+          Path('summary/validation-summary.json').write_text(json.dumps(result,indent=2)+'\n')
+          print(json.dumps(result,indent=2))
+          if counts['ERROR'] or rc: sys.exit(1)
+          PY
+      - name: Normalize unused records and holiday-only calendar
+        run: |
+          python - <<'PY'
+          import csv, io, json, zipfile
+          from pathlib import Path
+          source=Path('work/gtfs-movisinu.zip')
+          dest=Path('work/gtfs-movisinu-cleaned.zip')
+          with zipfile.ZipFile(source) as z:
+              raw={n:z.read(n) for n in z.namelist()}
+          def read(name):
+              reader=csv.DictReader(io.StringIO(raw[name].decode('utf-8-sig')))
+              return reader.fieldnames,list(reader)
+          def write(name,fields,rows):
+              stream=io.StringIO(newline='')
+              writer=csv.DictWriter(stream,fieldnames=fields,lineterminator='\n')
+              writer.writeheader()
+              writer.writerows(rows)
+              raw[name]=stream.getvalue().encode('utf-8')
+          _,trips=read('trips.txt')
+          _,times=read('stop_times.txt')
+          stop_fields,stops=read('stops.txt')
+          shape_fields,shapes=read('shapes.txt')
+          cal_fields,calendar=read('calendar.txt')
+          _,exceptions=read('calendar_dates.txt')
+          used_stops={r['stop_id'] for r in times}
+          used_shapes={r['shape_id'] for r in trips if r.get('shape_id')}
+          # Preserve stations and every referenced parent, even if not served directly.
+          parents={r['parent_station'] for r in stops if r.get('parent_station')}
+          kept_stops=[r for r in stops if r['stop_id'] in used_stops or r['stop_id'] in parents or r.get('location_type','') not in ('','0')]
+          kept_shapes=[r for r in shapes if r['shape_id'] in used_shapes]
+          days=('monday','tuesday','wednesday','thursday','friday','saturday','sunday')
+          additions={r['service_id'] for r in exceptions if r['exception_type']=='1'}
+          removals={r['service_id'] for r in exceptions if r['exception_type']=='2'}
+          # A zero-weekday service with only explicit additions is equivalent
+          # when represented entirely by calendar_dates.txt.
+          redundant={r['service_id'] for r in calendar if all(r[d]=='0' for d in days) and r['service_id'] in additions and r['service_id'] not in removals}
+          kept_calendar=[r for r in calendar if r['service_id'] not in redundant]
+          assert used_stops <= {r['stop_id'] for r in kept_stops}
+          assert used_shapes <= {r['shape_id'] for r in kept_shapes}
+          if kept_stops != stops: write('stops.txt',stop_fields,kept_stops)
+          if kept_shapes != shapes: write('shapes.txt',shape_fields,kept_shapes)
+          if kept_calendar != calendar: write('calendar.txt',cal_fields,kept_calendar)
+          with zipfile.ZipFile(dest,'w',zipfile.ZIP_DEFLATED) as z:
+              for n,data in raw.items(): z.writestr(n,data)
+          with zipfile.ZipFile(source) as a, zipfile.ZipFile(dest) as b:
+              for n in a.namelist():
+                  if n not in ('stops.txt','shapes.txt','calendar.txt'):
+                      assert a.read(n)==b.read(n), n
+          summary={'removed_unused_stops':len(stops)-len(kept_stops),
+                   'removed_unused_shapes':len({r['shape_id'] for r in shapes}-{r['shape_id'] for r in kept_shapes}),
+                   'removed_redundant_calendar_rows':len(redundant),
+                   'trips_unchanged':len(trips),'stop_times_unchanged':len(times),
+                   'used_stop_coordinates_and_shape_points_unchanged':True,
+                   'calendar_dates_unchanged':True}
+          Path('summary/normalization.json').write_text(json.dumps(summary,indent=2)+'\n')
+          print(json.dumps(summary,indent=2))
+          PY
+      - name: Apply reviewed Santander CO075 correction
+        run: |
+          python - <<'PY'
+          import collections, csv, io, json, zipfile
+          from pathlib import Path
+          source=json.loads(Path('summary/source-check.json').read_text())
+          version=source['version']
+          path=Path('work/gtfs-movisinu-cleaned.zip')
+          report={'correction':'S1 / L07-R2 / P331 (CO075)',
+                  'source_version':version,'reviewed_version':'v20261206145340',
+                  'evidence_run':'49101530127',
+                  'basis':'GTFS and operator KMZ agree on route alignment; actual boarding not independently confirmed',
+                  'removed_stop_times':0,'affected_trips':0}
+          def save():
+              Path('summary/santander-correction.json').write_text(json.dumps(report,indent=2)+'\n')
+              print(json.dumps(report,indent=2))
+          # Never silently carry a historical stop removal to a new source version.
+          if version!=report['reviewed_version']:
+              report['status']='skipped_new_version_requires_review'
+              print('::warning::New source version: Santander correction requires review')
+              save()
+              raise SystemExit(0)
+          with zipfile.ZipFile(path) as z:
+              raw={n:z.read(n) for n in z.namelist()}
+          def read(name):
+              reader=csv.DictReader(io.StringIO(raw[name].decode('utf-8-sig')))
+              return reader.fieldnames,list(reader)
+          _,stops=read('stops.txt')
+          _,routes=read('routes.txt')
+          _,trips=read('trips.txt')
+          fields,times=read('stop_times.txt')
+          names={r['stop_id']:r['stop_name'] for r in stops}
+          assert names.get('P331')=='CO075', 'Stop identity changed'
+          route_ids={r['route_id'] for r in routes if r['route_short_name']=='S1'}
+          target={r['trip_id'] for r in trips if r['route_id'] in route_ids and r.get('shape_id')=='L07-R2'}
+          grouped=collections.defaultdict(list)
+          for row in times:
+              if row['trip_id'] in target: grouped[row['trip_id']].append(row)
+          affected=set()
+          remove=set()
+          for trip_id,rows in grouped.items():
+              ordered=sorted(rows,key=lambda r:int(r['stop_sequence']))
+              hits=[i for i,r in enumerate(ordered) if r['stop_id']=='P331']
+              if not hits: continue
+              assert len(hits)==1, 'Unexpected repeated CO075'
+              i=hits[0]
+              assert 0<i<len(ordered)-1, 'CO075 is no longer an intermediate stop'
+              assert names[ordered[i-1]['stop_id']]=='CO074'
+              assert names[ordered[i+1]['stop_id']]=='M1005'
+              assert int(ordered[i]['stop_sequence'])==15
+              affected.add(trip_id)
+              remove.add((trip_id,ordered[i]['stop_sequence']))
+          assert len(affected)==101, 'Unexpected affected trip count; review required'
+          result=[]
+          for row in times:
+              key=(row['trip_id'],row['stop_sequence'])
+              if key in remove: continue
+              new=dict(row)
+              if row['trip_id'] in affected and int(row['stop_sequence'])>15:
+                  new['stop_sequence']=str(int(row['stop_sequence'])-1)
+              result.append(new)
+          # Check that every remaining row preserves all fields other than sequence.
+          kept=[r for r in times if (r['trip_id'],r['stop_sequence']) not in remove]
+          assert len(times)-len(result)==101
+          assert all({k:v for k,v in a.items() if k!='stop_sequence'}==
+                     {k:v for k,v in b.items() if k!='stop_sequence'} for a,b in zip(kept,result))
+          assert {r['trip_id'] for r in times}=={r['trip_id'] for r in result}
+          assert [r for r in times if r['trip_id'] not in affected]==[r for r in result if r['trip_id'] not in affected]
+          other_before=sum(r['stop_id']=='P331' and r['trip_id'] not in affected for r in times)
+          other_after=sum(r['stop_id']=='P331' for r in result)
+          assert other_before==other_after==205
+          stream=io.StringIO(newline='')
+          writer=csv.DictWriter(stream,fieldnames=fields,lineterminator='\n')
+          writer.writeheader()
+          writer.writerows(result)
+          tmp=path.with_suffix('.tmp')
+          with zipfile.ZipFile(tmp,'w',zipfile.ZIP_DEFLATED) as z:
+              for n,data in raw.items():
+                  z.writestr(n,stream.getvalue().encode('utf-8') if n=='stop_times.txt' else data)
+          with zipfile.ZipFile(tmp) as z:
+              assert all(z.read(n)==data for n,data in raw.items() if n!='stop_times.txt')
+          tmp.replace(path)
+          report.update(status='applied',removed_stop_times=101,affected_trips=len(affected),
+                        remaining_co075_stop_times=other_after,trips_unchanged=len(trips),
+                        stop_times_before=len(times),stop_times_after=len(result),
+                        other_tables_unchanged=True,other_trips_unchanged=True,
+                        remaining_passage_times_unchanged=True)
+          save()
+          PY
+      - name: Normalize reviewed route display names
+        run: |
+          python - <<'PY'
+          import csv, io, json, zipfile
+          from pathlib import Path
+          path=Path('work/gtfs-movisinu-cleaned.zip')
+          with zipfile.ZipFile(path) as z:
+              raw={n:z.read(n) for n in z.namelist()}
+          reader=csv.DictReader(io.StringIO(raw['routes.txt'].decode('utf-8-sig')))
+          fields=reader.fieldnames
+          rows=list(reader)
+          # Only replace the reviewed exact ID/code/name combinations.
+          replacements={
+              ('L06-R3','KM30','Km30-Centro'):'Kilómetro 30 – Centro',
+              ('L20-R3','KM15','Km15-Centro'):'Kilómetro 15 – Centro',
+          }
+          changed=[]
+          updated=[]
+          for row in rows:
+              new=dict(row)
+              key=(row['route_id'],row['route_short_name'],row['route_long_name'])
+              if key in replacements:
+                  new['route_long_name']=replacements[key]
+                  changed.append({'route_id':key[0],'route_short_name':key[1],
+                                  'before':key[2],'after':new['route_long_name']})
+              updated.append(new)
+          assert len(rows)==len(updated)
+          assert all({k:v for k,v in a.items() if k!='route_long_name'}==
+                     {k:v for k,v in b.items() if k!='route_long_name'}
+                     for a,b in zip(rows,updated))
+          if changed:
+              stream=io.StringIO(newline='')
+              writer=csv.DictWriter(stream,fieldnames=fields,lineterminator='\n')
+              writer.writeheader()
+              writer.writerows(updated)
+              temp=path.with_suffix('.tmp')
+              with zipfile.ZipFile(temp,'w',zipfile.ZIP_DEFLATED) as z:
+                  for name,data in raw.items():
+                      z.writestr(name,stream.getvalue().encode('utf-8') if name=='routes.txt' else data)
+              with zipfile.ZipFile(temp) as z:
+                  assert all(z.read(name)==data for name,data in raw.items() if name!='routes.txt')
+              temp.replace(path)
+          summary={'changes':changed,'changed_count':len(changed),
+                   'route_ids_and_short_names_unchanged':True,
+                   'all_other_tables_unchanged':True}
+          Path('summary/route-name-normalization.json').write_text(json.dumps(summary,indent=2,ensure_ascii=False)+'\n')
+          print(json.dumps(summary,indent=2,ensure_ascii=False))
+          PY
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Colombian holiday calendar dependency
+        run: python -m pip install 'holidays>=0.63,<1'
+      - name: Extend derivative service horizon to three calendar months
+        run: |
+          python - <<'PY'
+          import calendar, collections, csv, datetime as dt, hashlib, io, json, zipfile
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          import holidays
+          path=Path('work/gtfs-movisinu-cleaned.zip')
+          with zipfile.ZipFile(path) as z:
+              raw={n:z.read(n) for n in z.namelist()}
+          def read(data):
+              reader=csv.DictReader(io.StringIO(data.decode('utf-8-sig')))
+              return reader.fieldnames,list(reader)
+          def write(name,fields,rows):
+              stream=io.StringIO(newline='')
+              writer=csv.DictWriter(stream,fieldnames=fields,lineterminator='\n')
+              writer.writeheader()
+              writer.writerows(rows)
+              raw[name]=stream.getvalue().encode('utf-8')
+          def parse(value): return dt.datetime.strptime(value,'%Y%m%d').date()
+          def fmt(value): return value.strftime('%Y%m%d')
+          def dates(a,b):
+              for i in range(max(0,(b-a).days+1)): yield a+dt.timedelta(days=i)
+          today=dt.datetime.now(ZoneInfo('America/Bogota')).date()
+          month_index=today.year*12+today.month-1+3
+          year,month0=divmod(month_index,12)
+          boundary=dt.date(year,month0+1,min(today.day,calendar.monthrange(year,month0+1)[1]))
+          end=boundary-dt.timedelta(days=1)
+          fields,regular=read(raw['calendar.txt'])
+          exception_fields,exceptions=read(raw['calendar_dates.txt'])
+          feed_fields,feed=read(raw['feed_info.txt'])
+          _,trips=read(raw['trips.txt'])
+          _,official_regular=read(Path('work/feed/calendar.txt').read_bytes())
+          _,official_exceptions=read(Path('work/feed/calendar_dates.txt').read_bytes())
+          source=json.loads(Path('summary/source-check.json').read_text())
+          # Explicitly supported source template. New service structures must be reviewed.
+          days=('monday','tuesday','wednesday','thursday','friday','saturday','sunday')
+          expected={'HABIL':(1,1,1,1,1,0,0),'SAB':(0,0,0,0,0,1,0),'DOM':(0,0,0,0,0,0,1)}
+          by_id={row['service_id']:row for row in regular}
+          assert len(by_id)==len(regular) and set(by_id)==set(expected), 'Review changed service structure'
+          for key,pattern in expected.items():
+              assert tuple(int(by_id[key][d]) for d in days)==pattern, 'Review changed weekday pattern'
+          services={r['service_id'] for r in trips}
+          assert services==set(expected)|{'FES'}, 'Review changed trip service IDs'
+          source_starts={parse(r['start_date']) for r in regular}
+          source_ends={parse(r['end_date']) for r in regular}
+          assert len(source_starts)==len(source_ends)==1, 'Review different service validity windows'
+          official_start=next(iter(source_starts))
+          official_end=next(iter(source_ends))
+          assert official_start<=today, 'Source regular service has not started yet'
+          # Do not silently override source exceptions or infer unreviewed holiday policies.
+          source_pairs={(r['service_id'],r['date']):r['exception_type'] for r in exceptions}
+          assert len(source_pairs)==len(exceptions), 'Duplicate source exception'
+          fes_dates={parse(r['date']) for r in exceptions if r['service_id']=='FES' and r['exception_type']=='1'}
+          assert fes_dates, 'Missing holiday service evidence'
+          for d in fes_dates:
+              day_service='HABIL' if d.weekday()<5 else 'SAB' if d.weekday()==5 else 'DOM'
+              assert source_pairs.get((day_service,fmt(d)))=='2', 'Review changed holiday substitution'
+          co=holidays.country_holidays('CO',years=range(today.year,end.year+1))
+          derived=[dict(r,start_date=fmt(today),end_date=fmt(end)) for r in regular]
+          # Keep all explicit operator exceptions inside the derivative horizon, even
+          # those outside the regular calendar. Generate only uncovered holiday dates.
+          result=[dict(r) for r in exceptions if today<=parse(r['date'])<=end]
+          keys={(r['service_id'],r['date']) for r in result}
+          extrapolated=[]
+          source_holidays=[]
+          for d in dates(today,end):
+              if d not in co: continue
+              if d<=official_end:
+                  source_holidays.append({'date':d.isoformat(),'name':co[d],
+                                          'fes_in_source':d in fes_dates})
+                  continue
+              day_service='HABIL' if d.weekday()<5 else 'SAB' if d.weekday()==5 else 'DOM'
+              explicit=[r for r in result if r['date']==fmt(d)]
+              if explicit:
+                  # An explicit future source exception outranks our extrapolation.
+                  extrapolated.append({'date':d.isoformat(),'name':co[d],'basis':'source exception retained'})
+                  continue
+              for sid,typ in ((day_service,'2'),('FES','1')):
+                  key=(sid,fmt(d))
+                  assert key not in keys
+                  keys.add(key)
+                  result.append({'service_id':sid,'date':fmt(d),'exception_type':typ})
+              extrapolated.append({'date':d.isoformat(),'name':co[d],
+                                   'basis':'holidays CO; existing FES service','regular_service_removed':day_service})
+          result.sort(key=lambda r:(r['date'],r['service_id']))
+          assert len({(r['service_id'],r['date']) for r in result})==len(result)
+          assert len(feed)==1
+          feed[0]['feed_start_date']=fmt(today)
+          feed[0]['feed_end_date']=fmt(end)
+          if 'feed_version' in feed_fields:
+              feed[0]['feed_version']=source['version']+'-ct-'+fmt(today)
+          # Check actual effective service sets for every date within source coverage.
+          def service_set(d,rows,exceptions):
+              active={r['service_id'] for r in rows if parse(r['start_date'])<=d<=parse(r['end_date']) and r[days[d.weekday()]]=='1'}
+              for r in exceptions:
+                  if r['date']==fmt(d):
+                      if r['exception_type']=='1': active.add(r['service_id'])
+                      elif r['exception_type']=='2': active.discard(r['service_id'])
+              return active
+          for d in dates(today,min(end,official_end)):
+              assert service_set(d,official_regular,official_exceptions)==service_set(d,derived,result), 'Source-covered service changed on '+str(d)
+          daily=collections.Counter()
+          for d in dates(today,end):
+              active=service_set(d,derived,result)
+              assert active and active<=services, 'Missing or invalid service on '+str(d)
+              if d>official_end and d in co and not any(r['date']==fmt(d) for r in exceptions):
+                  assert active=={'FES'}
+              daily.update(active)
+          write('calendar.txt',fields,derived)
+          write('calendar_dates.txt',exception_fields,result)
+          write('feed_info.txt',feed_fields,feed)
+          tmp=path.with_suffix('.tmp')
+          with zipfile.ZipFile(tmp,'w',zipfile.ZIP_DEFLATED) as z:
+              for n,data in raw.items(): z.writestr(n,data)
+          with zipfile.ZipFile(path) as old,zipfile.ZipFile(tmp) as new:
+              assert all(old.read(n)==new.read(n) for n in raw if n not in ('calendar.txt','calendar_dates.txt','feed_info.txt'))
+          tmp.replace(path)
+          report={'source_version':source['version'],'official_calendar_start':official_start.isoformat(),
+                  'official_calendar_end':official_end.isoformat(),'derivative_start':today.isoformat(),
+                  'derivative_end':end.isoformat(),'validity_days':(end-today).days+1,
+                  'extrapolated_days':sum(d>official_end for d in dates(today,end)),
+                  'holidays_library_version':holidays.__version__,'country':'CO',
+                  'source_covered_holidays':source_holidays,'extended_holidays':extrapolated,
+                  'exception_rows':len(result),'service_days':dict(daily),
+                  'source_covered_service_preserved':True,'trips_stop_times_shapes_unchanged':True,
+                  'assumption':'Existing service templates extrapolated beyond official validity; not operator confirmed'}
+          Path('summary/calendar-extension.json').write_text(json.dumps(report,indent=2,ensure_ascii=False)+'\n')
+          print(json.dumps(report,indent=2,ensure_ascii=False))
+          if report['extrapolated_days']:
+              print('::warning::Derivative service dates beyond source validity are extrapolated')
+          PY
+      - name: Validate normalized feed and compare warnings
+        run: |
+          set +e
+          java -jar work/validator.jar -i work/gtfs-movisinu-cleaned.zip -o work/validation-cleaned > work/validator-cleaned.log 2>&1
+          rc=$?
+          set -e
+          python - "$rc" <<'PY'
+          import collections, json, sys
+          from pathlib import Path
+          raw=json.loads(Path('work/validation/report.json').read_text())
+          cleaned=json.loads(Path('work/validation-cleaned/report.json').read_text())
+          def aggregate(report):
+              return {n['code']:{'severity':str(n['severity']).upper(),'count':n.get('totalNotices',len(n.get('sampleNotices',[])))} for n in report['notices']}
+          before,after=aggregate(raw),aggregate(cleaned)
+          counts=collections.Counter()
+          for n in after.values(): counts[n['severity']]+=n['count']
+          details={}
+          permitted={'csvRowNumber','filename','fieldName','specifiedField','fieldValue','routeId','routeLongName','routeShortName','stopId','stopName','shapeId','geoDistanceToShape','tripId'}
+          for n in cleaned['notices']:
+              if n['code'] in ('mixed_case_recommended_field','route_long_name_contains_short_name','stop_too_far_from_shape'):
+                  details[n['code']]=[{k:v for k,v in sample.items() if k in permitted} for sample in n.get('sampleNotices',[])[:10]]
+          result={'counts':dict(counts),'before':before,'after':after,'remaining_review_samples':details}
+          Path('summary/normalized-validation.json').write_text(json.dumps(result,indent=2)+'\n')
+          print(json.dumps(result,indent=2))
+          if int(sys.argv[1]) or counts['ERROR']: sys.exit(1)
+          PY
+      - name: Investigate Santander stop and geometry discrepancy
+        continue-on-error: true
+        run: |
+          python - <<'PY'
+          import csv, io, json, math, urllib.request, zipfile, xml.etree.ElementTree as ET
+          from pathlib import Path
+          def fetch(url):
+              with urllib.request.urlopen(url,timeout=25) as r:
+                  data=r.read(8000001)
+                  if len(data)>8000000: raise ValueError('Response too large')
+                  return data
+          def table(name):
+              with open('work/feed/'+name,encoding='utf-8-sig',newline='') as f:
+                  return list(csv.DictReader(f))
+          stops={r['stop_id']:r for r in table('stops.txt')}
+          target=stops.get('P331')
+          if not target or target['stop_name']!='CO075':
+              print('Original stop identifier no longer present; skip historical audit')
+              raise SystemExit(0)
+          lat0,lon0=float(target['stop_lat']),float(target['stop_lon'])
+          def xy(lon,lat):
+              return ((float(lon)-lon0)*111320*math.cos(math.radians(lat0)),(float(lat)-lat0)*110574)
+          def distance(a,b):
+              return math.hypot(a[0]-b[0],a[1]-b[1])
+          def project(p,line):
+              best=(float('inf'),0); length=0
+              for a,b in zip(line,line[1:]):
+                  dx,dy=b[0]-a[0],b[1]-a[1]
+                  seg=math.hypot(dx,dy)
+                  t=max(0,min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(seg*seg))) if seg else 0
+                  d=distance(p,(a[0]+t*dx,a[1]+t*dy))
+                  if d<best[0]: best=(d,length+t*seg)
+                  length+=seg
+              return best
+          trip=next(r for r in table('trips.txt') if r['shape_id']=='L07-R2')
+          ordered=sorted((r for r in table('stop_times.txt') if r['trip_id']==trip['trip_id']),key=lambda r:int(r['stop_sequence']))
+          ids=[r['stop_id'] for r in ordered]
+          idx=ids.index('P331')
+          nearby=ordered[max(0,idx-2):idx+3]
+          points=[(r['stop_sequence'],stops[r['stop_id']]['stop_name'],xy(stops[r['stop_id']]['stop_lon'],stops[r['stop_id']]['stop_lat'])) for r in nearby]
+          report={'stop':'CO075','trip_id':trip['trip_id'],'sources':{},'geometry':[]}
+          shape_rows=table('shapes.txt')
+          def describe(label,line):
+              return {'source':label,'length_m':round(sum(distance(a,b) for a,b in zip(line,line[1:]))),
+                      'stop_distances':[{'sequence':seq,'stop':name,'distance_m':round(project(p,line)[0],1),'along_m':round(project(p,line)[1],1)} for seq,name,p in points]}
+          for sid in ('L07-R2','L07-R1','L12-R2','L26-R2'):
+              rows=sorted((r for r in shape_rows if r['shape_id']==sid),key=lambda r:int(r['shape_pt_sequence']))
+              if rows: report['geometry'].append(describe(sid,[xy(r['shape_pt_lon'],r['shape_pt_lat']) for r in rows]))
+          kmz='https://recaudarsinu.com/rutas/ruta_1747944856.kmz'
+          try:
+              with zipfile.ZipFile(io.BytesIO(fetch(kmz))) as z:
+                  for n in z.namelist():
+                      if not n.lower().endswith('.kml'): continue
+                      root=ET.fromstring(z.read(n))
+                      for i,element in enumerate(root.findall('.//{*}LineString/{*}coordinates')):
+                          line=[xy(*v.split(',')[:2]) for v in element.text.split()]
+                          if len(line)>1: report['geometry'].append(describe('Official Santander KMZ line '+str(i+1),line))
+              report['sources']['kmz']='ok'
+          except Exception as e: report['sources']['kmz']=type(e).__name__
+          for direction in (25,26):
+              try:
+                  rows=json.loads(fetch('https://data.recaudarsinu.com/api/paradas/'+str(direction)))
+                  if isinstance(rows,dict): rows=rows.get('paradas',rows.get('data',[]))
+                  names=[str(r.get('parada','')) for r in rows]
+                  matches=[i for i,n in enumerate(names) if '075' in n]
+                  report['sources']['direction_'+str(direction)]={'count':len(names),'co075_matches':len(matches),'near_co075':[names[max(0,i-2):i+3] for i in matches]}
+              except Exception as e: report['sources']['direction_'+str(direction)]=type(e).__name__
+          Path('summary/santander-geometry-audit.json').write_text(json.dumps(report,indent=2,ensure_ascii=False)+'\n')
+          print(json.dumps(report,indent=2,ensure_ascii=False))
+          PY
+      - name: Refresh existing draft with three-month calendar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          python - <<'PY'
+          import json, pathlib, shutil, hashlib, csv, zipfile, io
+          p=pathlib.Path
+          source=json.loads(p('summary/source-check.json').read_text())
+          validation=json.loads(p('summary/normalized-validation.json').read_text())
+          calendar=json.loads(p('summary/calendar-extension.json').read_text())
+          correction=json.loads(p('summary/santander-correction.json').read_text())
+          names=json.loads(p('summary/route-name-normalization.json').read_text())
+          assert source['version']=='v20261206145340', 'New source version requires review'
+          assert validation['counts'].get('ERROR',0)==0
+          assert validation['counts'].get('WARNING',0)<=3
+          assert correction['status']=='applied'
+          assert names['changed_count']==2
+          assert calendar['source_covered_service_preserved']
+          assert calendar['trips_stop_times_shapes_unchanged']
+          shutil.copyfile('work/gtfs-movisinu-cleaned.zip','work/gtfs-monteria.zip')
+          asset=p('work/gtfs-monteria.zip')
+          digest=hashlib.sha256(asset.read_bytes()).hexdigest()
+          p('work/gtfs-monteria.zip.sha256').write_text(digest+'  gtfs-monteria.zip\n')
+          with zipfile.ZipFile(asset) as z:
+              counts={n:len(list(csv.DictReader(io.StringIO(z.read(n).decode('utf-8-sig'))))) for n in ('stops.txt','trips.txt','stop_times.txt')}
+          notes=f"""ColombiaTransit Montería GTFS v1.0.0 — validated derivative of the Recaudar Sinú / OP-TRA Movisinú source.
+
+          Source: https://gtfs.op-tra.com/gtfs/latest.json
+          Source snapshot: {source['version']}
+          Source calendar end: {source['calendar_end']}.
+          Derived validity: {calendar['derivative_start']} through {calendar['derivative_end']} inclusive.
+          Days beyond official validity: {calendar['extrapolated_days']}; existing service patterns extrapolated, not confirmed by the operator.
+          Holiday policy: preserve source exceptions, extend using Python holidays {calendar['holidays_library_version']} (CO) and existing FES service.
+          Validation: MobilityData 8.0.1, 0 errors, {validation['counts'].get('WARNING',0)} warnings.
+          Stops: {counts['stops.txt']}; trips: {counts['trips.txt']}; stop times: {counts['stop_times.txt']}.
+          Changes: remove unused stops and shapes, preserve holiday exceptions, correct Santander CO075 assignment based on route evidence (not field-verified), normalize two long route names, extend the derived service calendar.
+          SHA-256: {digest}
+
+          This is a ColombiaTransit derivative, not a release issued or endorsed by Recaudar Sinú. This stable release remains a draft pending confirmation of redistribution rights for the full source feed, including schedules. The previous stop reuse confirmation alone does not clear that gate. No automatic public feed distribution is enabled.
+          """
+          p('work/release-notes.md').write_text(notes)
+          PY
+          test "$(gh api "repos/$GH_REPO/releases/480327495" --jq '.draft and .tag_name == "v1.0.0"')" = true
+          gh release upload v1.0.0 work/gtfs-monteria.zip work/gtfs-monteria.zip.sha256 --clobber
+          gh api --method PATCH "repos/$GH_REPO/releases/480327495" -F body=@work/release-notes.md -f target_commitish=d5d17f594a298e16cac27863a67d8fae167b4c0d --jq '{id,tag_name,draft,prerelease}'
+          test "$(gh api "repos/$GH_REPO/releases/480327495" --jq '.draft')" = true
+          gh api "repos/$GH_REPO/releases/480327495/assets" --jq '[.[] | {name,size,digest}]'
+      - name: Write run summary
+        if: always()
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out:
+              for name in ('source-check.json','validation-summary.json','normalization.json','normalized-validation.json','santander-geometry-audit.json','santander-correction.json','route-name-normalization.json','calendar-extension.json'):
+                  p=Path('summary',name)
+                  if p.exists():
+                      out.write('## '+name+'\n\n~~~json\n'+p.read_text()+'~~~\n\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: official-movisinu-qa-summary
+          path: summary/
+          retention-days: 14
+          if-no-files-found: warn
