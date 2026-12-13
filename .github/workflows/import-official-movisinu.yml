@@ -112,6 +112,89 @@ jobs:
           print(json.dumps(result,indent=2))
           if counts['ERROR'] or rc: sys.exit(1)
           PY
+      - name: Normalize unused records and holiday-only calendar
+        run: |
+          python - <<'PY'
+          import csv, io, json, zipfile
+          from pathlib import Path
+          source=Path('work/gtfs-movisinu.zip')
+          dest=Path('work/gtfs-movisinu-cleaned.zip')
+          with zipfile.ZipFile(source) as z:
+              raw={n:z.read(n) for n in z.namelist()}
+          def read(name):
+              reader=csv.DictReader(io.StringIO(raw[name].decode('utf-8-sig')))
+              return reader.fieldnames,list(reader)
+          def write(name,fields,rows):
+              stream=io.StringIO(newline='')
+              writer=csv.DictWriter(stream,fieldnames=fields,lineterminator='\n')
+              writer.writeheader()
+              writer.writerows(rows)
+              raw[name]=stream.getvalue().encode('utf-8')
+          _,trips=read('trips.txt')
+          _,times=read('stop_times.txt')
+          stop_fields,stops=read('stops.txt')
+          shape_fields,shapes=read('shapes.txt')
+          cal_fields,calendar=read('calendar.txt')
+          _,exceptions=read('calendar_dates.txt')
+          used_stops={r['stop_id'] for r in times}
+          used_shapes={r['shape_id'] for r in trips if r.get('shape_id')}
+          # Preserve stations and every referenced parent, even if not served directly.
+          parents={r['parent_station'] for r in stops if r.get('parent_station')}
+          kept_stops=[r for r in stops if r['stop_id'] in used_stops or r['stop_id'] in parents or r.get('location_type','') not in ('','0')]
+          kept_shapes=[r for r in shapes if r['shape_id'] in used_shapes]
+          days=('monday','tuesday','wednesday','thursday','friday','saturday','sunday')
+          additions={r['service_id'] for r in exceptions if r['exception_type']=='1'}
+          removals={r['service_id'] for r in exceptions if r['exception_type']=='2'}
+          # A zero-weekday service with only explicit additions is equivalent
+          # when represented entirely by calendar_dates.txt.
+          redundant={r['service_id'] for r in calendar if all(r[d]=='0' for d in days) and r['service_id'] in additions and r['service_id'] not in removals}
+          kept_calendar=[r for r in calendar if r['service_id'] not in redundant]
+          assert used_stops <= {r['stop_id'] for r in kept_stops}
+          assert used_shapes <= {r['shape_id'] for r in kept_shapes}
+          if kept_stops != stops: write('stops.txt',stop_fields,kept_stops)
+          if kept_shapes != shapes: write('shapes.txt',shape_fields,kept_shapes)
+          if kept_calendar != calendar: write('calendar.txt',cal_fields,kept_calendar)
+          with zipfile.ZipFile(dest,'w',zipfile.ZIP_DEFLATED) as z:
+              for n,data in raw.items(): z.writestr(n,data)
+          with zipfile.ZipFile(source) as a, zipfile.ZipFile(dest) as b:
+              for n in a.namelist():
+                  if n not in ('stops.txt','shapes.txt','calendar.txt'):
+                      assert a.read(n)==b.read(n), n
+          summary={'removed_unused_stops':len(stops)-len(kept_stops),
+                   'removed_unused_shapes':len({r['shape_id'] for r in shapes}-{r['shape_id'] for r in kept_shapes}),
+                   'removed_redundant_calendar_rows':len(redundant),
+                   'trips_unchanged':len(trips),'stop_times_unchanged':len(times),
+                   'used_stop_coordinates_and_shape_points_unchanged':True,
+                   'calendar_dates_unchanged':True}
+          Path('summary/normalization.json').write_text(json.dumps(summary,indent=2)+'\n')
+          print(json.dumps(summary,indent=2))
+          PY
+      - name: Validate normalized feed and compare warnings
+        run: |
+          set +e
+          java -jar work/validator.jar -i work/gtfs-movisinu-cleaned.zip -o work/validation-cleaned > work/validator-cleaned.log 2>&1
+          rc=$?
+          set -e
+          python - "$rc" <<'PY'
+          import collections, json, sys
+          from pathlib import Path
+          raw=json.loads(Path('work/validation/report.json').read_text())
+          cleaned=json.loads(Path('work/validation-cleaned/report.json').read_text())
+          def aggregate(report):
+              return {n['code']:{'severity':str(n['severity']).upper(),'count':n.get('totalNotices',len(n.get('sampleNotices',[])))} for n in report['notices']}
+          before,after=aggregate(raw),aggregate(cleaned)
+          counts=collections.Counter()
+          for n in after.values(): counts[n['severity']]+=n['count']
+          details={}
+          permitted={'csvRowNumber','filename','fieldName','specifiedField','fieldValue','routeId','routeLongName','routeShortName','stopId','stopName','shapeId','geoDistanceToShape','tripId'}
+          for n in cleaned['notices']:
+              if n['code'] in ('mixed_case_recommended_field','route_long_name_contains_short_name','stop_too_far_from_shape'):
+                  details[n['code']]=[{k:v for k,v in sample.items() if k in permitted} for sample in n.get('sampleNotices',[])[:10]]
+          result={'counts':dict(counts),'before':before,'after':after,'remaining_review_samples':details}
+          Path('summary/normalized-validation.json').write_text(json.dumps(result,indent=2)+'\n')
+          print(json.dumps(result,indent=2))
+          if int(sys.argv[1]) or counts['ERROR']: sys.exit(1)
+          PY
       - name: Write run summary
         if: always()
         run: |
@@ -119,7 +202,7 @@ jobs:
           import json, os
           from pathlib import Path
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out:
-              for name in ('source-check.json','validation-summary.json'):
+              for name in ('source-check.json','validation-summary.json','normalization.json','normalized-validation.json'):
                   p=Path('summary',name)
                   if p.exists():
                       out.write('## '+name+'\n\n~~~json\n'+p.read_text()+'~~~\n\n')
