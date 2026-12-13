@@ -1,0 +1,20 @@
+name: Verify draft release tag
+on:
+  push:
+    branches: [release/movisinu-three-month-calendar]
+    paths: ['.github/workflows/verify-movisinu-draft-tag.yml']
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Restore intended draft tag without publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          test "$(gh api "repos/$GH_REPO/releases/480327495" --jq '.draft')" = true
+          gh api --method PATCH "repos/$GH_REPO/releases/480327495" -f tag_name=v1.0.0 -f target_commitish=5e5e6ce0c8fd9e2568ca0c751b406aea60da3f8d -F draft=true -F prerelease=false --jq '{id,tag_name,draft,prerelease}'
+          test "$(gh api "repos/$GH_REPO/releases/480327495" --jq '.draft and .tag_name == "v1.0.0"')" = true
