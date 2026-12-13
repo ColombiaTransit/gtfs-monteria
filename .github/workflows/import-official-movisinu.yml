@@ -1,0 +1,133 @@
+name: Check official Movisinu GTFS
+on:
+  workflow_dispatch:
+  push:
+    branches: [research/import-official-movisinu-gtfs]
+    paths: ['.github/workflows/import-official-movisinu.yml']
+  schedule:
+    - cron: '25 9 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: official-movisinu-check
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Download and verify official manifest and GTFS
+        run: |
+          mkdir -p work/feed summary
+          python - <<'PY'
+          import collections, csv, datetime, hashlib, io, json, re, urllib.request, zipfile
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          root = 'https://gtfs.op-tra.com/'
+          files = ('agency.txt','calendar.txt','calendar_dates.txt','feed_info.txt','routes.txt','shapes.txt','stop_times.txt','stops.txt','trips.txt')
+          def download(path, limit):
+              url = root + path
+              request = urllib.request.Request(url, headers={'User-Agent':'ColombiaTransit GTFS research/1.0'})
+              with urllib.request.urlopen(request, timeout=60) as response:
+                  if response.geturl() != url:
+                      raise ValueError('Unexpected redirect: '+path)
+                  data = response.read(limit+1)
+                  if len(data)>limit: raise ValueError('Size limit exceeded: '+path)
+                  return data
+          manifest=json.loads(download('gtfs/latest.json', 100_000))
+          version=manifest['version']
+          if not re.fullmatch(r'v[0-9]{14}',version): raise ValueError('Unexpected version format')
+          prefix='gtfs/'+version+'/'
+          if manifest['basePath']!=prefix: raise ValueError('Unexpected basePath')
+          checks={}
+          tables={}
+          for filename in files:
+              if filename not in manifest['files']: raise ValueError('Missing manifest entry: '+filename)
+              expected=manifest['checksums'][filename]
+              if not re.fullmatch(r'sha256:[a-f0-9]{64}',expected): raise ValueError('Invalid checksum: '+filename)
+              data=download(prefix+filename,100_000_000)
+              actual='sha256:'+hashlib.sha256(data).hexdigest()
+              if actual!=expected: raise ValueError('Checksum mismatch: '+filename)
+              Path('work/feed',filename).write_bytes(data)
+              tables[filename]=list(csv.DictReader(io.StringIO(data.decode('utf-8-sig'))))
+              checks[filename]=actual
+          with zipfile.ZipFile('work/gtfs-movisinu.zip','w',zipfile.ZIP_DEFLATED) as z:
+              for filename in files:
+                  z.write(Path('work/feed',filename),filename)
+          now=datetime.datetime.now(ZoneInfo('America/Bogota')).date()
+          calendar=tables['calendar.txt']
+          end=max(datetime.datetime.strptime(r['end_date'],'%Y%m%d').date() for r in calendar)
+          days=(end-now).days
+          trips=tables['trips.txt']
+          routes=tables['routes.txt']
+          active={r['route_id'] for r in trips}
+          report={
+              'source':root+'gtfs/latest.json','version':version,'updated_at':manifest.get('updatedAt'),
+              'checksums_verified':checks,
+              'row_counts':{k:len(v) for k,v in tables.items()},
+              'route_ids_with_trips':len(active),
+              'line_numbers_with_trips':len({r['route_short_name'] for r in routes if r['route_id'] in active}),
+              'shape_ids':len({r['shape_id'] for r in tables['shapes.txt']}),
+              'trips_by_service':dict(collections.Counter(r['service_id'] for r in trips)),
+              'calendar_end':end.isoformat(),'calendar_days_remaining':days,
+              'publication':'No release or raw feed artifact: reuse permission pending'
+          }
+          Path('summary/source-check.json').write_text(json.dumps(report,indent=2)+'\n')
+          print(json.dumps(report,indent=2))
+          if days<0: print('::warning::Official calendar has expired')
+          elif days<=30: print('::warning::Official calendar ends within 30 days')
+          PY
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Validate with MobilityData GTFS Validator
+        run: |
+          curl --fail --location --retry 2 -o work/validator.jar https://github.com/MobilityData/gtfs-validator/releases/download/v8.0.1/gtfs-validator-8.0.1-cli.jar
+          echo '19293ddd9b6f954f216d4f12054bd8a3232921751c4484339e339764a91000e2  work/validator.jar' | sha256sum --check
+          set +e
+          java -jar work/validator.jar -i work/gtfs-movisinu.zip -o work/validation > work/validator.log 2>&1
+          rc=$?
+          set -e
+          python - "$rc" <<'PY'
+          import json, sys, collections
+          from pathlib import Path
+          rc=int(sys.argv[1])
+          report=Path('work/validation/report.json')
+          if not report.is_file():
+              print('::error::Validator did not create report.json')
+              sys.exit(1)
+          data=json.loads(report.read_text())
+          notices=data.get('notices')
+          if not isinstance(notices,list): raise ValueError('Unknown validator report schema')
+          counts=collections.Counter()
+          categories=[]
+          for n in notices:
+              severity=str(n.get('severity','UNKNOWN')).upper()
+              count=n.get('totalNotices',len(n.get('sampleNotices',[])))
+              counts[severity]+=count
+              categories.append({'code':n.get('code'),'severity':severity,'count':count})
+          result={'exit_code':rc,'counts':dict(counts),'categories':categories}
+          Path('summary/validation-summary.json').write_text(json.dumps(result,indent=2)+'\n')
+          print(json.dumps(result,indent=2))
+          if counts['ERROR'] or rc: sys.exit(1)
+          PY
+      - name: Write run summary
+        if: always()
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out:
+              for name in ('source-check.json','validation-summary.json'):
+                  p=Path('summary',name)
+                  if p.exists():
+                      out.write('## '+name+'\n\n~~~json\n'+p.read_text()+'~~~\n\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: official-movisinu-qa-summary
+          path: summary/
+          retention-days: 7
+          if-no-files-found: warn
