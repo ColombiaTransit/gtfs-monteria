@@ -2,7 +2,7 @@ name: Check official Movisinu GTFS
 on:
   workflow_dispatch:
   push:
-    branches: [research/import-official-movisinu-gtfs]
+    branches: [main, research/import-official-movisinu-gtfs, fix/movisinu-route-display-names]
     paths: ['.github/workflows/import-official-movisinu.yml']
   schedule:
     - cron: '25 9 * * *'
@@ -258,6 +258,54 @@ jobs:
                         remaining_passage_times_unchanged=True)
           save()
           PY
+      - name: Normalize reviewed route display names
+        run: |
+          python - <<'PY'
+          import csv, io, json, zipfile
+          from pathlib import Path
+          path=Path('work/gtfs-movisinu-cleaned.zip')
+          with zipfile.ZipFile(path) as z:
+              raw={n:z.read(n) for n in z.namelist()}
+          reader=csv.DictReader(io.StringIO(raw['routes.txt'].decode('utf-8-sig')))
+          fields=reader.fieldnames
+          rows=list(reader)
+          # Only replace the reviewed exact ID/code/name combinations.
+          replacements={
+              ('L06-R3','KM30','Km30-Centro'):'Kilómetro 30 – Centro',
+              ('L20-R3','KM15','Km15-Centro'):'Kilómetro 15 – Centro',
+          }
+          changed=[]
+          updated=[]
+          for row in rows:
+              new=dict(row)
+              key=(row['route_id'],row['route_short_name'],row['route_long_name'])
+              if key in replacements:
+                  new['route_long_name']=replacements[key]
+                  changed.append({'route_id':key[0],'route_short_name':key[1],
+                                  'before':key[2],'after':new['route_long_name']})
+              updated.append(new)
+          assert len(rows)==len(updated)
+          assert all({k:v for k,v in a.items() if k!='route_long_name'}==
+                     {k:v for k,v in b.items() if k!='route_long_name'}
+                     for a,b in zip(rows,updated))
+          if changed:
+              stream=io.StringIO(newline='')
+              writer=csv.DictWriter(stream,fieldnames=fields,lineterminator='\n')
+              writer.writeheader()
+              writer.writerows(updated)
+              temp=path.with_suffix('.tmp')
+              with zipfile.ZipFile(temp,'w',zipfile.ZIP_DEFLATED) as z:
+                  for name,data in raw.items():
+                      z.writestr(name,stream.getvalue().encode('utf-8') if name=='routes.txt' else data)
+              with zipfile.ZipFile(temp) as z:
+                  assert all(z.read(name)==data for name,data in raw.items() if name!='routes.txt')
+              temp.replace(path)
+          summary={'changes':changed,'changed_count':len(changed),
+                   'route_ids_and_short_names_unchanged':True,
+                   'all_other_tables_unchanged':True}
+          Path('summary/route-name-normalization.json').write_text(json.dumps(summary,indent=2,ensure_ascii=False)+'\n')
+          print(json.dumps(summary,indent=2,ensure_ascii=False))
+          PY
       - name: Validate normalized feed and compare warnings
         run: |
           set +e
@@ -361,7 +409,7 @@ jobs:
           import json, os
           from pathlib import Path
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out:
-              for name in ('source-check.json','validation-summary.json','normalization.json','normalized-validation.json','santander-geometry-audit.json','santander-correction.json'):
+              for name in ('source-check.json','validation-summary.json','normalization.json','normalized-validation.json','santander-geometry-audit.json','santander-correction.json','route-name-normalization.json'):
                   p=Path('summary',name)
                   if p.exists():
                       out.write('## '+name+'\n\n~~~json\n'+p.read_text()+'~~~\n\n')
