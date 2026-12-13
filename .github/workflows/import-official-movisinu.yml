@@ -169,6 +169,95 @@ jobs:
           Path('summary/normalization.json').write_text(json.dumps(summary,indent=2)+'\n')
           print(json.dumps(summary,indent=2))
           PY
+      - name: Apply reviewed Santander CO075 correction
+        run: |
+          python - <<'PY'
+          import collections, csv, io, json, zipfile
+          from pathlib import Path
+          source=json.loads(Path('summary/source-check.json').read_text())
+          version=source['version']
+          path=Path('work/gtfs-movisinu-cleaned.zip')
+          report={'correction':'S1 / L07-R2 / P331 (CO075)',
+                  'source_version':version,'reviewed_version':'v20261206145340',
+                  'evidence_run':'49101530127',
+                  'basis':'GTFS and operator KMZ agree on route alignment; actual boarding not independently confirmed',
+                  'removed_stop_times':0,'affected_trips':0}
+          def save():
+              Path('summary/santander-correction.json').write_text(json.dumps(report,indent=2)+'\n')
+              print(json.dumps(report,indent=2))
+          # Never silently carry a historical stop removal to a new source version.
+          if version!=report['reviewed_version']:
+              report['status']='skipped_new_version_requires_review'
+              print('::warning::New source version: Santander correction requires review')
+              save()
+              raise SystemExit(0)
+          with zipfile.ZipFile(path) as z:
+              raw={n:z.read(n) for n in z.namelist()}
+          def read(name):
+              reader=csv.DictReader(io.StringIO(raw[name].decode('utf-8-sig')))
+              return reader.fieldnames,list(reader)
+          _,stops=read('stops.txt')
+          _,routes=read('routes.txt')
+          _,trips=read('trips.txt')
+          fields,times=read('stop_times.txt')
+          names={r['stop_id']:r['stop_name'] for r in stops}
+          assert names.get('P331')=='CO075', 'Stop identity changed'
+          route_ids={r['route_id'] for r in routes if r['route_short_name']=='S1'}
+          target={r['trip_id'] for r in trips if r['route_id'] in route_ids and r.get('shape_id')=='L07-R2'}
+          grouped=collections.defaultdict(list)
+          for row in times:
+              if row['trip_id'] in target: grouped[row['trip_id']].append(row)
+          affected=set()
+          remove=set()
+          for trip_id,rows in grouped.items():
+              ordered=sorted(rows,key=lambda r:int(r['stop_sequence']))
+              hits=[i for i,r in enumerate(ordered) if r['stop_id']=='P331']
+              if not hits: continue
+              assert len(hits)==1, 'Unexpected repeated CO075'
+              i=hits[0]
+              assert 0<i<len(ordered)-1, 'CO075 is no longer an intermediate stop'
+              assert names[ordered[i-1]['stop_id']]=='CO074'
+              assert names[ordered[i+1]['stop_id']]=='M1005'
+              assert int(ordered[i]['stop_sequence'])==15
+              affected.add(trip_id)
+              remove.add((trip_id,ordered[i]['stop_sequence']))
+          assert len(affected)==101, 'Unexpected affected trip count; review required'
+          result=[]
+          for row in times:
+              key=(row['trip_id'],row['stop_sequence'])
+              if key in remove: continue
+              new=dict(row)
+              if row['trip_id'] in affected and int(row['stop_sequence'])>15:
+                  new['stop_sequence']=str(int(row['stop_sequence'])-1)
+              result.append(new)
+          # Check that every remaining row preserves all fields other than sequence.
+          kept=[r for r in times if (r['trip_id'],r['stop_sequence']) not in remove]
+          assert len(times)-len(result)==101
+          assert all({k:v for k,v in a.items() if k!='stop_sequence'}==
+                     {k:v for k,v in b.items() if k!='stop_sequence'} for a,b in zip(kept,result))
+          assert {r['trip_id'] for r in times}=={r['trip_id'] for r in result}
+          assert [r for r in times if r['trip_id'] not in affected]==[r for r in result if r['trip_id'] not in affected]
+          other_before=sum(r['stop_id']=='P331' and r['trip_id'] not in affected for r in times)
+          other_after=sum(r['stop_id']=='P331' for r in result)
+          assert other_before==other_after==205
+          stream=io.StringIO(newline='')
+          writer=csv.DictWriter(stream,fieldnames=fields,lineterminator='\n')
+          writer.writeheader()
+          writer.writerows(result)
+          tmp=path.with_suffix('.tmp')
+          with zipfile.ZipFile(tmp,'w',zipfile.ZIP_DEFLATED) as z:
+              for n,data in raw.items():
+                  z.writestr(n,stream.getvalue().encode('utf-8') if n=='stop_times.txt' else data)
+          with zipfile.ZipFile(tmp) as z:
+              assert all(z.read(n)==data for n,data in raw.items() if n!='stop_times.txt')
+          tmp.replace(path)
+          report.update(status='applied',removed_stop_times=101,affected_trips=len(affected),
+                        remaining_co075_stop_times=other_after,trips_unchanged=len(trips),
+                        stop_times_before=len(times),stop_times_after=len(result),
+                        other_tables_unchanged=True,other_trips_unchanged=True,
+                        remaining_passage_times_unchanged=True)
+          save()
+          PY
       - name: Validate normalized feed and compare warnings
         run: |
           set +e
@@ -272,7 +361,7 @@ jobs:
           import json, os
           from pathlib import Path
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out:
-              for name in ('source-check.json','validation-summary.json','normalization.json','normalized-validation.json','santander-geometry-audit.json'):
+              for name in ('source-check.json','validation-summary.json','normalization.json','normalized-validation.json','santander-geometry-audit.json','santander-correction.json'):
                   p=Path('summary',name)
                   if p.exists():
                       out.write('## '+name+'\n\n~~~json\n'+p.read_text()+'~~~\n\n')
