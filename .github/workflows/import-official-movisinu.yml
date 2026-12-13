@@ -2,7 +2,7 @@ name: Check official Movisinu GTFS
 on:
   workflow_dispatch:
   push:
-    branches: [main, research/import-official-movisinu-gtfs, fix/movisinu-route-display-names]
+    branches: [main, fix/movisinu-three-month-calendar]
     paths: ['.github/workflows/import-official-movisinu.yml']
   schedule:
     - cron: '25 9 * * *'
@@ -63,6 +63,7 @@ jobs:
           active={r['route_id'] for r in trips}
           report={
               'source':root+'gtfs/latest.json','version':version,'updated_at':manifest.get('updatedAt'),
+              'baseline_version':'v20261206145340','version_changed_since_baseline':version!='v20261206145340',
               'checksums_verified':checks,
               'row_counts':{k:len(v) for k,v in tables.items()},
               'route_ids_with_trips':len(active),
@@ -306,6 +307,143 @@ jobs:
           Path('summary/route-name-normalization.json').write_text(json.dumps(summary,indent=2,ensure_ascii=False)+'\n')
           print(json.dumps(summary,indent=2,ensure_ascii=False))
           PY
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Colombian holiday calendar dependency
+        run: python -m pip install 'holidays>=0.63,<1'
+      - name: Extend derivative service horizon to three calendar months
+        run: |
+          python - <<'PY'
+          import calendar, collections, csv, datetime as dt, hashlib, io, json, zipfile
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          import holidays
+          path=Path('work/gtfs-movisinu-cleaned.zip')
+          with zipfile.ZipFile(path) as z:
+              raw={n:z.read(n) for n in z.namelist()}
+          def read(data):
+              reader=csv.DictReader(io.StringIO(data.decode('utf-8-sig')))
+              return reader.fieldnames,list(reader)
+          def write(name,fields,rows):
+              stream=io.StringIO(newline='')
+              writer=csv.DictWriter(stream,fieldnames=fields,lineterminator='\n')
+              writer.writeheader()
+              writer.writerows(rows)
+              raw[name]=stream.getvalue().encode('utf-8')
+          def parse(value): return dt.datetime.strptime(value,'%Y%m%d').date()
+          def fmt(value): return value.strftime('%Y%m%d')
+          def dates(a,b):
+              for i in range(max(0,(b-a).days+1)): yield a+dt.timedelta(days=i)
+          today=dt.datetime.now(ZoneInfo('America/Bogota')).date()
+          month_index=today.year*12+today.month-1+3
+          year,month0=divmod(month_index,12)
+          boundary=dt.date(year,month0+1,min(today.day,calendar.monthrange(year,month0+1)[1]))
+          end=boundary-dt.timedelta(days=1)
+          fields,regular=read(raw['calendar.txt'])
+          exception_fields,exceptions=read(raw['calendar_dates.txt'])
+          feed_fields,feed=read(raw['feed_info.txt'])
+          _,trips=read(raw['trips.txt'])
+          _,official_regular=read(Path('work/feed/calendar.txt').read_bytes())
+          _,official_exceptions=read(Path('work/feed/calendar_dates.txt').read_bytes())
+          source=json.loads(Path('summary/source-check.json').read_text())
+          # Explicitly supported source template. New service structures must be reviewed.
+          days=('monday','tuesday','wednesday','thursday','friday','saturday','sunday')
+          expected={'HABIL':(1,1,1,1,1,0,0),'SAB':(0,0,0,0,0,1,0),'DOM':(0,0,0,0,0,0,1)}
+          by_id={row['service_id']:row for row in regular}
+          assert len(by_id)==len(regular) and set(by_id)==set(expected), 'Review changed service structure'
+          for key,pattern in expected.items():
+              assert tuple(int(by_id[key][d]) for d in days)==pattern, 'Review changed weekday pattern'
+          services={r['service_id'] for r in trips}
+          assert services==set(expected)|{'FES'}, 'Review changed trip service IDs'
+          source_starts={parse(r['start_date']) for r in regular}
+          source_ends={parse(r['end_date']) for r in regular}
+          assert len(source_starts)==len(source_ends)==1, 'Review different service validity windows'
+          official_start=next(iter(source_starts))
+          official_end=next(iter(source_ends))
+          assert official_start<=today, 'Source regular service has not started yet'
+          # Do not silently override source exceptions or infer unreviewed holiday policies.
+          source_pairs={(r['service_id'],r['date']):r['exception_type'] for r in exceptions}
+          assert len(source_pairs)==len(exceptions), 'Duplicate source exception'
+          fes_dates={parse(r['date']) for r in exceptions if r['service_id']=='FES' and r['exception_type']=='1'}
+          assert fes_dates, 'Missing holiday service evidence'
+          for d in fes_dates:
+              day_service='HABIL' if d.weekday()<5 else 'SAB' if d.weekday()==5 else 'DOM'
+              assert source_pairs.get((day_service,fmt(d)))=='2', 'Review changed holiday substitution'
+          co=holidays.country_holidays('CO',years=range(today.year,end.year+1))
+          derived=[dict(r,start_date=fmt(today),end_date=fmt(end)) for r in regular]
+          # Keep all explicit operator exceptions inside the derivative horizon, even
+          # those outside the regular calendar. Generate only uncovered holiday dates.
+          result=[dict(r) for r in exceptions if today<=parse(r['date'])<=end]
+          keys={(r['service_id'],r['date']) for r in result}
+          extrapolated=[]
+          source_holidays=[]
+          for d in dates(today,end):
+              if d not in co: continue
+              if d<=official_end:
+                  source_holidays.append({'date':d.isoformat(),'name':co[d],
+                                          'fes_in_source':d in fes_dates})
+                  continue
+              day_service='HABIL' if d.weekday()<5 else 'SAB' if d.weekday()==5 else 'DOM'
+              explicit=[r for r in result if r['date']==fmt(d)]
+              if explicit:
+                  # An explicit future source exception outranks our extrapolation.
+                  extrapolated.append({'date':d.isoformat(),'name':co[d],'basis':'source exception retained'})
+                  continue
+              for sid,typ in ((day_service,'2'),('FES','1')):
+                  key=(sid,fmt(d))
+                  assert key not in keys
+                  keys.add(key)
+                  result.append({'service_id':sid,'date':fmt(d),'exception_type':typ})
+              extrapolated.append({'date':d.isoformat(),'name':co[d],
+                                   'basis':'holidays CO; existing FES service','regular_service_removed':day_service})
+          result.sort(key=lambda r:(r['date'],r['service_id']))
+          assert len({(r['service_id'],r['date']) for r in result})==len(result)
+          assert len(feed)==1
+          feed[0]['feed_start_date']=fmt(today)
+          feed[0]['feed_end_date']=fmt(end)
+          if 'feed_version' in feed_fields:
+              feed[0]['feed_version']=source['version']+'-ct-'+fmt(today)
+          # Check actual effective service sets for every date within source coverage.
+          def service_set(d,rows,exceptions):
+              active={r['service_id'] for r in rows if parse(r['start_date'])<=d<=parse(r['end_date']) and r[days[d.weekday()]]=='1'}
+              for r in exceptions:
+                  if r['date']==fmt(d):
+                      if r['exception_type']=='1': active.add(r['service_id'])
+                      elif r['exception_type']=='2': active.discard(r['service_id'])
+              return active
+          for d in dates(today,min(end,official_end)):
+              assert service_set(d,official_regular,official_exceptions)==service_set(d,derived,result), 'Source-covered service changed on '+str(d)
+          daily=collections.Counter()
+          for d in dates(today,end):
+              active=service_set(d,derived,result)
+              assert active and active<=services, 'Missing or invalid service on '+str(d)
+              if d>official_end and d in co and not any(r['date']==fmt(d) for r in exceptions):
+                  assert active=={'FES'}
+              daily.update(active)
+          write('calendar.txt',fields,derived)
+          write('calendar_dates.txt',exception_fields,result)
+          write('feed_info.txt',feed_fields,feed)
+          tmp=path.with_suffix('.tmp')
+          with zipfile.ZipFile(tmp,'w',zipfile.ZIP_DEFLATED) as z:
+              for n,data in raw.items(): z.writestr(n,data)
+          with zipfile.ZipFile(path) as old,zipfile.ZipFile(tmp) as new:
+              assert all(old.read(n)==new.read(n) for n in raw if n not in ('calendar.txt','calendar_dates.txt','feed_info.txt'))
+          tmp.replace(path)
+          report={'source_version':source['version'],'official_calendar_start':official_start.isoformat(),
+                  'official_calendar_end':official_end.isoformat(),'derivative_start':today.isoformat(),
+                  'derivative_end':end.isoformat(),'validity_days':(end-today).days+1,
+                  'extrapolated_days':sum(d>official_end for d in dates(today,end)),
+                  'holidays_library_version':holidays.__version__,'country':'CO',
+                  'source_covered_holidays':source_holidays,'extended_holidays':extrapolated,
+                  'exception_rows':len(result),'service_days':dict(daily),
+                  'source_covered_service_preserved':True,'trips_stop_times_shapes_unchanged':True,
+                  'assumption':'Existing service templates extrapolated beyond official validity; not operator confirmed'}
+          Path('summary/calendar-extension.json').write_text(json.dumps(report,indent=2,ensure_ascii=False)+'\n')
+          print(json.dumps(report,indent=2,ensure_ascii=False))
+          if report['extrapolated_days']:
+              print('::warning::Derivative service dates beyond source validity are extrapolated')
+          PY
       - name: Validate normalized feed and compare warnings
         run: |
           set +e
@@ -409,7 +547,7 @@ jobs:
           import json, os
           from pathlib import Path
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out:
-              for name in ('source-check.json','validation-summary.json','normalization.json','normalized-validation.json','santander-geometry-audit.json','santander-correction.json','route-name-normalization.json'):
+              for name in ('source-check.json','validation-summary.json','normalization.json','normalized-validation.json','santander-geometry-audit.json','santander-correction.json','route-name-normalization.json','calendar-extension.json'):
                   p=Path('summary',name)
                   if p.exists():
                       out.write('## '+name+'\n\n~~~json\n'+p.read_text()+'~~~\n\n')
@@ -419,5 +557,5 @@ jobs:
         with:
           name: official-movisinu-qa-summary
           path: summary/
-          retention-days: 7
+          retention-days: 14
           if-no-files-found: warn
