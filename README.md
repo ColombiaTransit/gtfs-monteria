@@ -1,22 +1,49 @@
 # GTFS Montería
 
-Research and development of a static GTFS feed for public bus transport in Montería, Córdoba, Colombia.
+GTFS feed for the Movisinú buses of Montería, Córdoba, Colombia: 14 lines with a real timetable.
 
-## Scope
+**Download:** https://github.com/ColombiaTransit/gtfs-monteria/releases/latest/download/gtfs-monteria.zip
 
-Investigate Metrosinú and the wider Movisinú network, including candidate operators Montería Express and Sinumóvil. Operator-to-route assignments and the final GTFS agency structure are not yet confirmed.
+This feed is unofficial. Trips, times, stops and lines come from the [feed of the operator](https://gtfs.op-tra.com/gtfs/latest.json), Recaudar Sinú. ColombiaTransit adds readable stop names and continues the calendar after the operator's end date. The [release notes](https://github.com/ColombiaTransit/gtfs-monteria/releases/latest) list all changes and assumptions.
 
-## Research inventory (2026-11-25)
+## Building and releasing
 
-- [Source register](research/sources.csv)
-- [Candidate route register](research/routes.csv)
-- [Official timetable document index](research/timetables.csv)
-- [Research notes and backlog](research/README.md)
-- [Operational register v1](research/operational-register-v1.csv)
-- [V1 modeling assumptions and implementation backlog](research/operational-register-v1.md)
+```sh
+pip install 'holidays>=0.60,<1'
+python scripts/build_gtfs.py
+python -m unittest discover -s tests
+```
 
-The official Recaudar Sinú homepage links 13 timetable PDFs for eight route names. The documents date from 2024; their current operational validity is unknown. Subsequent API investigation confirmed 18 listed routes and 36 directions, with 17 available KMZ pairs. The operational register is a provisional baseline; actual schedules, current operating assignments and source reuse basis remain unresolved. The additional candidate routes remain research leads.
+The first script downloads the source, checks its checksums and writes `build/gtfs-monteria.zip`. Use `--source` to build from a zip instead, and `--start` for another first day.
 
-No GTFS generator or release exists yet. No third-party PDFs or complete datasets are mirrored. Review permissions before redistribution.
+| File | Contents |
+|---|---|
+| `data/stop_names.csv` | Public name per stop, with the code of the operator |
+| `data/lines.csv` | Public name per line, and the lines of the source that belong to it |
 
-Timezone: America/Bogota. Primary sources: Recaudar Sinú, Montería Amable, municipal transport authorities and public GIS datasets.
+*Release GTFS* looks every day for a new version of the source. It publishes when there is one, when the data or scripts change on `main`, and otherwise every 28 days to extend the calendar. The download address stays the same.
+
+A release fails on purpose when the operator changes its day types, or when more than 10% of the stops have no name yet. New stops get the name of the operator, or *Parada* with their code. New lines keep the name of the operator until they are added to `data/lines.csv`.
+
+## How the stop names were made
+
+Most names are the street of the line with the nearest crossing in OpenStreetMap. Outside the grid, the name is the street or sector with the nearest neighbourhood. A landmark within 75 metres is in brackets. Terminals and other stops that the operator names itself were written out by hand.
+
+On 22 December 2026 the lines followed the one-way streets in OpenStreetMap over 341 km and ran against them over 0.2 km.
+
+## Reuse
+
+The operator publishes its feed without a licence. The maintainer of ColombiaTransit approved publishing this version on 13 December 2026; see the [note on reuse](research/source-reuse-status.md).
+
+## Research
+
+- [Operators](research/operator-research.md), [rules and permits](research/regulatory-research.md) and [sources](research/sources.csv)
+- [API of Recaudar Sinú](research/recaudar-api.md) and [the Movisinú app](research/movisinu-android.md)
+
+These notes date from before the feed of the operator was found. They mention scripts and data that are only in the history, up to commit `5e5e6ce`.
+
+## Next steps
+
+- Ask Recaudar Sinú for permission in writing, and for official stop names.
+- Add the fare.
+- Look for bus lines outside Movisinú.

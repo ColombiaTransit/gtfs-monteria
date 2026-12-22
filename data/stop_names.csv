@@ -1,0 +1,318 @@
+stop_id,source_name,stop_name
+P001,M1043,Avenida Circunvalar con Carrera 8B
+P002,BD148,Calle 1 con Carrera 14A
+P004,PSI K8 Cirv,Carrera 8 con Avenida Circunvalar
+P005,BD026,Calle 9 con Carrera 24D
+P006,PSIK04,Avenida Calle 41 - Cantaclaro
+P007,BD174,Carrera 25 con Calle 1C
+P008,BD056,Carrera 3W con Calle 15
+P009,M1018,Avenida Carrera 4 con Calle 49A
+P010,M1082,Avenida Circunvalar con Carrera 14
+P011,M1016,Avenida Circunvalar con Calle 56
+P012,M1053,Carrera 3 con Calle 2
+P013,M1058,Avenida Circunvalar con Calle 26
+P015,BD155,Avenida Calle 41 con Carrera 6
+P016,BD198,Carrera 19 con Calle 16
+P017,BD004,Sector Portal del Norte
+P018,M1083,Carrera 14 con Calle 95
+P019,BD180,Avenida Circunvalar con Calle 63
+P020,CO141,Sector El Privilegio
+P021,CO059,Transversal 5 con Diagonal 17
+P022,CO067,Calle 27 con Carrera 7
+P024,PSI Calle3L Cra25,Carrera 25 con Calle 3L
+P025,C0114,Calle 22 con Carrera 32
+P026,CIN ClMonteria,Clínica Montería
+P028,CO104,Transversal 9 con Calle 2
+P029,PEP Terminal,Terminal de Transportes
+P030,BD175,Calle 3K con Carrera 29D
+P031,PSI HSinu,Carrera 3 con Calle 32
+P032,M1008,Avenida Circunvalar con Calle 65
+P033,M1023,Carrera 4 con Calle 33
+P034,CO062,Diagonal 4 con Transversal 7
+P035,CO017,Calle 22 con Calle 17
+P036,CO074,Avenida Calle 41 con Carrera 6
+P037,BD051,Carrera 3W con Calle 19A W
+P038,M1050,Carrera 9 con Calle 11
+P039,BD065,Carrera 3W con Calle 7A
+P040,PEP El Recuerdo,El Recuerdo
+P041,BD126,Avenida Calle 29 con Carrera 15B
+P042,BD151,Carrera 9 con Calle 21
+P044,M1014,Avenida Calle 29 con Carrera 15A
+P046,CO068,Carrera 4 con Calle 39
+P048,M1040,Calle 24 con Carrera 6
+P049,BD197,Carrera 16 con Calle 12A
+P050,BD062,Calle 10 con Carrera 15W
+P051,PSI Cai Granada,CAI Granada
+P052,BD054,Carrera 3W con Calle 15
+P053,CO103,Transversal 9 con Calle 3A Sur
+P054,CO063,Transversal 1 con Diagonal 19
+P056,BD068,Calle 8 con Carrera 11A W
+P057,M1004,Avenida Circunvalar con Calle 43
+P058,BD176,Calle 3K con Calle 9C
+P059,CO094,Carrera 8F con Calle 4 Sur
+P060,M1038,Calle 27 con Carrera 9
+P061,BD143,Carrera 8F con Calle 1
+P062,CO154,Calle 2 con Carrera 11B
+P063,M1011,Avenida Circunvalar con Calle 39
+P064,BD077,Carrera 1W con Calle 26
+P065,CO133,Sector Los Cedros
+P066,CO099,Transversal 9 con Carrera 12D
+P067,M1007,Avenida Circunvalar con Calle 52A
+P068,BD067,Calle 8 con Carrera 8B W
+P069,PSIA8,Vía a Planeta Rica - Mal Abrigo
+P070,PSI Cra3ek18,Carrera 18 con Calle 3E
+P071,CO124,Calle 36 con Carrera 2W
+P072,PSIA3,Sector Garzones
+P073,BD150,Carrera 9 con Calle 17A
+P074,M1052,Transversal 9 con Diagonal 6
+P075,BD170,Carrera 25B con Calle 4 Sur
+P076,M1009,Avenida Calle 41 con Carrera 16B
+P077,TER MegaCol,Los Colores
+P078,BD028,Calle 9 con Carrera 17
+P079,M1035,Avenida Calle 41 con Carrera 9A
+P080,BD154,Carrera 5 con Calle 37
+P081,BD090,Avenida Circunvalar con Calle 25
+P083,BD149,Carrera 18 con Calle 1
+P084,CO049,Carrera 18 con Calle 4 Sur
+P085,TER Poblado,El Poblado
+P086,M1047,Avenida Circunvalar con Calle 24
+P087,BD059,Calle 10 con Carrera 9W
+P088,BD153,Carrera 5 con Calle 28
+P089,PEP Recreo,El Recreo
+P090,M1002,Avenida Calle 41 con Carrera 16B
+P091,M1030,Carrera 5 con Calle 31
+P092,CO011,Calle 22 con Carrera 26B
+P093,PSI Cl3H Cra18,Carrera 18 con Calle 3H
+P094,TER Aguas Vivas,Aguas Vivas
+P095,PSI PatioBonito,Patio Bonito
+P096,PSIR02,Carrera 3 con Calle 27 (Alcaldía de Montería y Gobernación de Córdoba)
+P097,BD083,Calle 28 con Carrera 11W
+P098,BD147,Carrera 12 con Calle 2A
+P099,CO128,Calle 10 con Carrera 3
+P100,BD183,Calle 9A con Carrera 27
+P101,M1028,Carrera 5 con Calle 22
+P102,BD177,Carrera 16 con Calle 11D
+P103,PEP Inem,INEM
+P104,TER 6Marzo,6 de Marzo
+P105,BD188,Avenida Circunvalar con Calle 22C
+P106,PSIA4,Sector El Ceibal
+P107,PSI 21K8b,Calle 21 con Carrera 8B
+P108,BD066,Carrera 3W con Calle 5
+P109,BD087,Calle 26 con Carrera 23W
+P110,M1048,Avenida Circunvalar con Calle 26
+P111,M1036,Avenida Calle 41 con Carrera 9
+P112,BD088,Calle 26 con Carrera 16W
+P113,CO153,Carrera 12 con Calle 3
+P114,BD200,Avenida Circunvalar con Calle 17
+P115,BD125,Calle 126 con Carrera 3B
+P116,CO138,Carrera 14 Sur - El Recuerdo
+P117,PSI CCNuestro,Centro Comercial Nuestro Montería
+P118,PSI Limonar,El Limonar
+P119,PSI 35K3,Carrera 3 con Calle 35
+P121,M1080,Avenida Circunvalar con Calle 37
+P122,BD058,Carrera 3W con Calle 10B
+P123,PSIA5,Sector El Ceibal
+P124,M1032,Carrera 5 con Calle 36
+P125,CO010,Calle 22 con Carrera 26E
+P126,PEP Nacional,Colegio Nacional José María Córdoba
+P127,CO035,Transversal 15 con Diagonal 5
+P128,BD187,Calle 8 con Carrera 11W
+P129,BD142,Carrera 8F con Calle 1
+P130,BD084,Calle 28 con Carrera 20W
+P131,CO070,Carrera 4 con Calle 25
+P132,BD095,Sector Los Cedros
+P133,CO093,Avenida Carrera 4 con Calle 43
+P134,BD137,Transversal 1 con Diagonal 6 (Institución Educativa Mercedes Ábrego)
+P135,CO036,Calle 5 con Calle 4E (Parque lineal las golondrinas)
+P136,M1044,Avenida Circunvalar con Calle 15
+P137,BD011,Carrera 29 con Carrera 23
+P138,CO044,Sector Villa Melisa
+P139,M1063,Transversal 9 con Diagonal 10
+P140,M1071,Avenida Circunvalar con Calle 72
+P141,TER VeredaTropical,Vereda Tropical
+P142,PSIA2,Sector Aguas Negras
+P143,PEP Ribera,La Ribera
+P144,BD041,Calle 5 con Transversal 15
+P145,TER Santa Lucia,Santa Lucía
+P146,M1067,Avenida Circunvalar con Calle 27 (Clínica de Traumas y Fracturas)
+P147,TER CaiRoble,CAI Los Robles
+P148,M1029,Carrera 5 con Calle 25
+P149,CO136,Sector Comfacor
+P150,BD069,Calle 8 con Carrera 13B W
+P151,M1041,Avenida Circunvalar con Calle 17
+P152,M1019,Transversal 29 con Carrera 30
+P153,BD055,Carrera 3W con Calle 15
+P154,BD007,Avenida Circunvalar con Carrera 14 (Institución Educativa Nuestra Señora de Fátima)
+P155,PEP Santa Fe,Santa Fe
+P156,BD196,Transversal 5 con Diagonal 23
+P157,M1017,Avenida Carrera 4 con Calle 49A
+P158,BD085,Calle 28 con Carrera 23W
+P159,M1021,Carrera 4 con Calle 38
+P160,M1022,Carrera 4 con Calle 35
+P161,BD029,Carrera 16 con Calle 9A
+P162,M1059,Avenida Circunvalar con Calle 36A
+P164,PSIK02,Carrera 3 con Avenida Calle 41
+P165,BD089,Calle 26 con Carrera 6W
+P166,BD144,Carrera 8F con Calle 5A Sur
+P167,CO030,Carrera 3 con Calle 4
+P168,BD171,Carrera 25B con Calle 1C Sur
+P169,CO045,Avenida Calle 29 con Carrera 23B
+P170,TER Comfacor,Comfacor
+P171,M1079,Avenida Circunvalar con Calle 35 (Parque Biosaludable 35 con Circunvalar)
+P173,TER Mocari,Mocarí
+P174,BD185,Calle 9 con Carrera 21
+P175,BD128,Avenida Calle 29 con Carrera 23A
+P176,M1049,Carrera 9 con Calle 11A
+P177,PEP Upb,UPB
+P178,M1003,Avenida Calle 41 con Calle 41A (Parque El Mora)
+P179,BD158,Avenida Circunvalar con Calle 48 (Parque de Los Angeles)
+P180,PSIA7,Transversal 29 con Carrera 41
+P181,PSI k8c21,Carrera 8 con Calle 21
+P182,M1065,Avenida Circunvalar con Calle 61
+P183,M1068,Carrera 4 con Calle 35
+P184,CO096,Transversal 9 con Calle 13 Sur
+P185,PSIR03,Carrera 3 con Calle 28 (Parque central)
+P186,CO120,Carrera 1W con Calle 21
+P187,CO092,Carrera 5 con Calle 34
+P188,PEP El Dorado,El Dorado
+P189,BD101,Sector Comfacor
+P191,PEP Centro Verde,Centro Verde
+P192,CO034,Diagonal 13 con Carrera 18
+P193,BD081,Carrera 1W con Calle 36
+P194,M1066,Calle 29 con Carrera 13
+P195,CO061,Diagonal 4 con Transversal 6
+P196,PSI Colombia2000,Colombia 2000
+P197,TER LaCeiba,La Ceiba
+P198,BD141,Carrera 8F con Calle 3A
+P199,BD082,Carrera 1W con Calle 38
+P200,PSIR01,Carrera 3 con Calle 24
+P201,CO033,Diagonal 13 con Carrera 14B
+P202,C0107,Calle 29 con Carrera 7 (Clínica Zayma)
+P203,M1034,Avenida Calle 41 con Carrera 10
+P204,BD199,Avenida Carrera 4 con Calle 45
+P205,M1081,Avenida Circunvalar con Calle 50
+P206,PSI Km15,Kilómetro 15 (vía a Planeta Rica)
+P207,BD079,Carrera 1W con Calle 30A
+P208,CO064,Carrera 5 con Avenida Calle 41
+P209,M1005,Avenida Circunvalar con Calle 47
+P210,BD099,Calle 126 con Calle 26
+P211,CO073,Carrera 5 con Calle 39
+P212,PSIA1,Avenida Circunvalar con Calle 61
+P213,CO116,Calle 22 con Carrera 29
+P214,M1087,Sector Los Cedros
+P215,BD015,Carrera 25 con Calle 23
+P216,BD060,Calle 10 con Carrera 11W
+P217,PSIA11,Sector Molofó
+P219,CO131,Sector Boca de La Ceiba
+P220,BD098,Calle 126 con Calle 26
+P221,M1006,Avenida Circunvalar con Calle 48C
+P222,CO032,Avenida Circunvalar con Calle 15A
+P223,BD075,Carrera 1W con Calle 22B
+P224,M1086,Carrera 14 con Calle 7
+P225,210D05,Calle 27 con Carrera 13 (Clínica de Traumas y Fracturas)
+P226,BD013,Carrera 25 con Calle 26
+P227,TER El Privilegio,El Privilegio
+P228,PSIK03,Avenida Calle 41 con Calle 29
+P229,M1062,Transversal 9 con Diagonal 9A
+P230,BD009,Avenida Circunvalar con Calle 85
+P231,CO085,Transversal 9 con Calle 15 Sur
+P232,CO056,Transversal 9 con Calle 6B
+P233,CO031,Avenida Circunvalar con Calle 15A
+P234,M1064,Avenida Circunvalar con Avenida Calle 68
+P235,M1073,Avenida Circunvalar con Carrera 14
+P236,C0130,Sector Boca de La Ceiba
+P237,TER Araujo,Los Araújos
+P238,M1020,Avenida Carrera 4 con Calle 43
+P239,PEP Asilo,Asilo del Perpetuo Socorro
+P240,CO081,Calle 8 con Carrera 14W
+P241,TER Tambo,El Tambo
+P242,BD025,Calle 9 con Carrera 24F
+P243,BD122,Calle 93 con Calle 94
+P244,PSIA9,Vía a Planeta Rica - El Kilómetro Doce
+P245,BD053,Carrera 3W con Calle 16
+P246,BD040,Carrera 25 con Calle 4C
+P247,PSIK01,Carrera 3 con Calle 38
+P248,PSI 41K3,Avenida Calle 41 con Carrera 3
+P250,TER 41k4,Carrera 4 con Calle 41
+P251,PSIR05,Carrera 3 con Calle 36
+P252,M1024,Carrera 4 con Calle 29
+P253,BD131,Carrera 3 con Calle 10 (Suricentro)
+P254,CO105,Transversal 9 con Calle 4A
+P255,PSI Colfer,Vía a Planeta Rica - Brasilia
+P256,M1039,Calle 24 con Carrera 11
+P257,PEP Coliseo,Coliseo Miguel Happy Lora
+P258,CO072,Carrera 5 con Calle 30 (Sede Administrativa Universidad del Sinú)
+P260,M1072,Avenida Circunvalar con Carrera 14
+P261,CO078,Calle 10 con Carrera 12W
+P262,BD119,Calle 7 con Carrera 3
+P263,BD145,Transversal 9 con Diagonal 3
+P264,BD092,Avenida Circunvalar con Carrera 7W
+P265,M1012,Avenida Circunvalar con Calle 35 (Parque Biosaludable 35 con Circunvalar)
+P266,TER Km15,Kilómetro 15
+P267,BD091,Avenida Circunvalar con Calle 22C
+P268,TER 27k4,Centro (Carrera 4 con Calle 27)
+P269,M1031,Carrera 5 con Calle 33
+P270,M1055,Carrera 3 con Calle 5
+P271,M1078,Avenida Circunvalar con Calle 39
+P272,PEP Villa Melisa,Villa Melisa
+P273,M1070,Avenida Circunvalar con Calle 72
+P274,BD194,Transversal 5 con Diagonal 17
+P275,M1046,Avenida Circunvalar con Carrera 10
+P276,M1042,Avenida Circunvalar con Calle 17
+P277,BD052,Avenida Circunvalar con Carrera 2W
+P278,BD097,Calle 126 con Carrera 3A
+P279,CO019,Avenida Calle 41 con Avenida Circunvalar
+P280,M1033,Carrera 5 con Calle 39
+P282,CO126,Carrera 1W con Calle 35
+P283,M1026,Carrera 4 con Calle 23
+P284,C0129,Sector Los Cedros
+P285,BD086,Calle 26 con Carrera 27W
+P286,PSI 28k1,Avenida Primera con Calle 28
+P287,BD045,Avenida Circunvalar con Carrera 10
+P288,CO121,Carrera 1W con Calle 26
+P289,CO069,Carrera 4 con Calle 32
+P290,M1069,Avenida Circunvalar con Calle 77
+P291,BD181,Carrera 4 con Calle 40
+P292,CO071,Carrera 5 con Calle 21
+P293,M1010,Avenida Circunvalar con Calle 69
+P294,TER AguasNegras,Aguas Negras
+P295,PEP Pradera,La Pradera
+P296,M1015,Avenida Circunvalar con Calle 69
+P297,BD093,Calle 20A con Carrera 2W
+P298,M1057,Avenida Circunvalar con Carrera 4W
+P299,CO065,Calle 27 con Carrera 11
+P300,CO079,Carrera 15W con Calle 9C
+P301,PSI Tienda La Espiga,Tienda La Espiga
+P302,TER Carrizal,El Carrizal
+P303,BD073,Calle 10 con Carrera 10W
+P304,M1060,Avenida Circunvalar con Calle 36A
+P305,PEP Puerto Platanito,Puerto Platanito
+P306,CO145,Sector El Recuerdo
+P307,CO066,Calle 24 con Carrera 8
+P308,CO144,Sector El Privilegio
+P309,TER Km30,Kilómetro 30
+P310,PEP La Gloria,La Gloria
+P311,PSI ApMiel,Vía a Planeta Rica - El Recuerdo
+P312,PSIA10,Vía San Carlos - Molofó
+P313,PSI Ferreteria Villa Melisa,Ferretería Villa Melisa
+P314,CO012,Calle 22 con Carrera 2E
+P315,CO052,Diagonal 2D con Calle 17
+P316,BD191,Transversal 5 con Diagonal 6
+P317,BD117,Calle 7 con Carrera 12
+P318,M1076,Avenida Carrera 4 con Calle 46
+P319,M1013,Avenida Circunvalar con Calle 32 (Coosalud EPS)
+P320,BD003,Sector Los Cedros
+P321,CO084,Transversal 9 - El Prado
+P322,M1027,Carrera 4 con Calle 21
+P323,CO057,Carrera 3 con Calle 17
+P324,PSIR04,Carrera 3 con Calle 31
+P325,BD182,Calle 9 con Carrera 21A
+P326,CO146,Sector El Recuerdo
+P327,PSI PteKm15,Puente Kilómetro 15
+P328,PSIA6,Carrera 5 con Calle 6B Sur
+P329,BD121,Calle 93 con Calle 94
+P330,CO135,Sector Comfacor
+P331,CO075,Avenida Calle 44 con Carrera 7 (Parque Los Laureles)
+P332,BD008,Avenida Circunvalar con Carrera 14 (Institución Educativa Nuestra Señora de Fátima)
+P333,M1025,Carrera 4 con Calle 28
+P334,PSI PNarño,Parque de Nariño

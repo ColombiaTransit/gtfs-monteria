@@ -1,0 +1,76 @@
+name: Release GTFS
+on:
+  push:
+    branches: [main]
+    paths:
+      - data/**
+      - scripts/**
+      - .github/workflows/release.yml
+  schedule:
+    - cron: '25 9 * * *'  # daily: look for a new timetable; without one, renew the calendar every 28 days
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: monteria-release
+  cancel-in-progress: false
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      release: ${{ steps.check.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'holidays>=0.60,<1'
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version="$(python scripts/build_gtfs.py --version)"
+          latest="$(gh release view --json body,publishedAt)"
+          age=$(( ($(date +%s) - $(date -d "$(jq -r .publishedAt <<< "$latest")" +%s)) / 86400 ))
+          release=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$age" -lt 28 ] && jq -r .body <<< "$latest" | grep -qF "$version"; then
+            release=false
+          fi
+          echo "Source $version, latest release $age days old: release=$release"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+  build:
+    needs: check
+    if: needs.check.outputs.release == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-gtfs.yml
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: gtfs-monteria
+          path: release
+      - name: Check feed and write release notes
+        run: python scripts/release_notes.py release > notes.md
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          day="$(TZ=America/Bogota date +%Y.%m.%d)"
+          (cd release/validation && zip -qr ../validation-report.zip .)
+          # The asset name is fixed: releases/latest/download/gtfs-monteria.zip
+          gh release create "v$day-$GITHUB_RUN_NUMBER" \
+            release/gtfs-monteria.zip \
+            release/validation-report.zip \
+            --target "$GITHUB_SHA" --latest \
+            --title "Montería GTFS $day" --notes-file notes.md
