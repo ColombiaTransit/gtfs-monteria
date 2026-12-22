@@ -127,6 +127,10 @@ def build(version, files, start):
     public = {i: names[i]["stop_name"] if i in names and names[i]["source_name"] == s["stop_name"] else tidy(s["stop_name"])
               for i, s in stops.items()}
     line_of = {short: r for r in read("lines.csv") for short in r["source_short_names"].split("|")}
+    # The operator sometimes has two codes for one spot: use the first.
+    spot, same = {}, {}
+    for i, s in sorted(stops.items()):
+        same[i] = spot.setdefault((round(float(s["stop_lat"]), 5), round(float(s["stop_lon"]), 5)), i)
     source_routes = {r["route_id"]: r for r in source["routes"]}
     lines = defaultdict(list)
     for s in source["shapes"]:
@@ -136,7 +140,7 @@ def build(version, files, start):
 
     t, routes, times, skipped = defaultdict(list), {}, defaultdict(list), defaultdict(int)
     for r in source["stop_times"]:
-        times[r["trip_id"]].append(r)
+        times[r["trip_id"]].append({**r, "stop_id": same[r["stop_id"]]})
     for trip in source["trips"]:
         r, rows = source_routes[trip["route_id"]], sorted(times[trip["trip_id"]], key=lambda x: int(x["stop_sequence"]))
         line = line_of.get(r["route_short_name"])
@@ -152,6 +156,8 @@ def build(version, files, start):
                 far[key] = distance(xy(s["stop_lat"], s["stop_lon"]), lines[trip["shape_id"]]) > MAX_STOP_DISTANCE
             if far[key] and 0 < i < len(rows) - 1:
                 skipped[f"{rid} {trip['shape_id']} {x['stop_id']} {public[x['stop_id']]}"] += 1
+                continue
+            if kept and kept[-1]["stop_id"] == x["stop_id"]:
                 continue
             kept.append(x)
         last = kept[-1]["stop_id"]
