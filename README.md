@@ -39,6 +39,7 @@ The operator publishes its feed without a licence. The maintainer of ColombiaTra
 
 - [Operators](research/operator-research.md), [rules and permits](research/regulatory-research.md) and [sources](research/sources.csv)
 - [API of Recaudar Sinú](research/recaudar-api.md) and [the Movisinú app](research/movisinu-android.md)
+- [December 27 GTFS Realtime investigation](research/optra-realtime-2026-12-27.md): confirmed authenticated MQTT interface in the supplied app bundle and full static trip-ID linkage; no live feed yet.
 
 These notes date from before the feed of the operator was found. They mention scripts and data that are only in the history, up to commit `5e5e6ce`.
 

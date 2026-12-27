@@ -18,3 +18,7 @@ Priority: schedule/frequency coverage and route/stop metadata beyond the web API
 
 ## Status: parked (2026-11-25)
 The user reports that Google Play does not allow downloading the app in the Netherlands. No trusted APK is available for analysis. User requested postponing APK acquisition, static analysis and related backend research until later.
+
+## Reopened: 27 December 2026
+
+The maintainer's uploaded APK and previously supplied passenger MFE bundle were located and examined. The APK is version 2.0.2; the supplied MFE exposes authenticated MQTT vehicle telemetry, map-matching field candidates and local distance-based arrival estimates. See [the complete Op-Tra realtime investigation](optra-realtime-2026-12-27.md) for precise evidence, version limitations, static identity checks and authorization gates. This supersedes the earlier missing-APK status.

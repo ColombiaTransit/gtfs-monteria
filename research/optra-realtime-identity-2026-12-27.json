@@ -1,0 +1,407 @@
+{
+  "source_version": "v20261206145340",
+  "release_feed_version": "v20261206145340-20261222",
+  "release_sha256": "235ae01fbf4d0bab694434ce89b263f696d7872426c180e2525086926c9168bc",
+  "verified_source_checksums": {
+    "routes.txt": "sha256:c935ce4dfbc3329f1922a215d9b2838fea064eec2ea7827dfc4d9526cbf14d5c",
+    "trips.txt": "sha256:b87672b888090fe0c76e07f0ea70062ba223ded07ee753025d15b306aafa48ea",
+    "stops.txt": "sha256:dd75cadcdacc4ee830e3d0ebf23dd8c7d1e96fc127fe93f604d92f016ff2964c",
+    "stop_times.txt": "sha256:2324cbc96ae935909ac55f407bb14f6647198b32e95f2aeb6a52a97fe102f4b6",
+    "gtfsData.json": "sha256:f1b5df99de0f9e8139a59b9e8831aab26d1f20502d1fab7604ae1c245174a90d"
+  },
+  "source_counts": {
+    "routes": 47,
+    "trips": 2273,
+    "stops": 335,
+    "stop_times": 72696
+  },
+  "release_counts": {
+    "routes": 14,
+    "trips": 2273,
+    "stops": 316,
+    "stop_times": 72595
+  },
+  "release_has_frequencies": false,
+  "same_trip_ids": 2273,
+  "same_service_direction_block_shape": 2273,
+  "trip_to_route_mapping_matches_source": 2273,
+  "same_stop_ids": 316,
+  "same_stop_ids_and_coordinates": 316,
+  "source_stops_not_in_release": [
+    "P003",
+    "P014",
+    "P023",
+    "P027",
+    "P043",
+    "P045",
+    "P047",
+    "P055",
+    "P082",
+    "P120",
+    "P163",
+    "P172",
+    "P190",
+    "P212",
+    "P218",
+    "P249",
+    "P259",
+    "P281",
+    "P335"
+  ],
+  "source_stop_aliases_in_release": {
+    "P212": "P026"
+  },
+  "exact_trip_stop_sequences": 1995,
+  "canonical_trip_stop_sequences": 2172,
+  "canonical_source_contains_release_stop_sequence": 2273,
+  "route_crosswalk": [
+    {
+      "source_route_id": "L01",
+      "source_short_name": "CL-P3",
+      "published_route_ids": [],
+      "source_trips": 0
+    },
+    {
+      "source_route_id": "L02",
+      "source_short_name": "CL-MI",
+      "published_route_ids": [],
+      "source_trips": 0
+    },
+    {
+      "source_route_id": "L03-R1",
+      "source_short_name": "P3",
+      "published_route_ids": [
+        "P3"
+      ],
+      "source_trips": 150
+    },
+    {
+      "source_route_id": "L03-R2",
+      "source_short_name": "P3",
+      "published_route_ids": [
+        "P3"
+      ],
+      "source_trips": 140
+    },
+    {
+      "source_route_id": "L04",
+      "source_short_name": "CL-P1",
+      "published_route_ids": [],
+      "source_trips": 0
+    },
+    {
+      "source_route_id": "L05-R1",
+      "source_short_name": "D1",
+      "published_route_ids": [
+        "D1"
+      ],
+      "source_trips": 64
+    },
+    {
+      "source_route_id": "L05-R2",
+      "source_short_name": "D1",
+      "published_route_ids": [
+        "D1"
+      ],
+      "source_trips": 64
+    },
+    {
+      "source_route_id": "L05-R3",
+      "source_short_name": "D1",
+      "published_route_ids": [],
+      "source_trips": 0
+    },
+    {
+      "source_route_id": "L05-R4",
+      "source_short_name": "D1",
+      "published_route_ids": [],
+      "source_trips": 0
+    },
+    {
+      "source_route_id": "L05-R7",
+      "source_short_name": "D1-MONS",
+      "published_route_ids": [
+        "D1"
+      ],
+      "source_trips": 32
+    },
+    {
+      "source_route_id": "L05-R8",
+      "source_short_name": "D1-MOSN",
+      "published_route_ids": [
+        "D1"
+      ],
+      "source_trips": 28
+    },
+    {
+      "source_route_id": "L06-R3",
+      "source_short_name": "KM30",
+      "published_route_ids": [
+        "KM30"
+      ],
+      "source_trips": 83
+    },
+    {
+      "source_route_id": "L06-R4",
+      "source_short_name": "KM30",
+      "published_route_ids": [
+        "KM30"
+      ],
+      "source_trips": 84
+    },
+    {
+      "source_route_id": "L07-R1",
+      "source_short_name": "S1",
+      "published_route_ids": [
+        "S1"
+      ],
+      "source_trips": 105
+    },
+    {
+      "source_route_id": "L07-R2",
+      "source_short_name": "S1",
+      "published_route_ids": [
+        "S1"
+      ],
+      "source_trips": 101
+    },
+    {
+      "source_route_id": "L08-R1",
+      "source_short_name": "T2",
+      "published_route_ids": [
+        "T2"
+      ],
+      "source_trips": 42
+    },
+    {
+      "source_route_id": "L08-R2",
+      "source_short_name": "T2",
+      "published_route_ids": [
+        "T2"
+      ],
+      "source_trips": 41
+    },
+    {
+      "source_route_id": "L09-R1",
+      "source_short_name": "M1",
+      "published_route_ids": [
+        "M1"
+      ],
+      "source_trips": 120
+    },
+    {
+      "source_route_id": "L09-R2",
+      "source_short_name": "M1",
+      "published_route_ids": [
+        "M1"
+      ],
+      "source_trips": 121
+    },
+    {
+      "source_route_id": "L10",
+      "source_short_name": "CL-PR",
+      "published_route_ids": [],
+      "source_trips": 0
+    },
+    {
+      "source_route_id": "L11",
+      "source_short_name": "CL-S1",
+      "published_route_ids": [],
+      "source_trips": 0
+    },
+    {
+      "source_route_id": "L12-R1",
+      "source_short_name": "6M",
+      "published_route_ids": [
+        "6M"
+      ],
+      "source_trips": 69
+    },
+    {
+      "source_route_id": "L12-R2",
+      "source_short_name": "6M",
+      "published_route_ids": [
+        "6M"
+      ],
+      "source_trips": 72
+    },
+    {
+      "source_route_id": "L13-R3",
+      "source_short_name": "C1",
+      "published_route_ids": [
+        "C1"
+      ],
+      "source_trips": 32
+    },
+    {
+      "source_route_id": "L13-R4",
+      "source_short_name": "C1",
+      "published_route_ids": [
+        "C1"
+      ],
+      "source_trips": 28
+    },
+    {
+      "source_route_id": "L17-R1",
+      "source_short_name": "P1",
+      "published_route_ids": [
+        "P1"
+      ],
+      "source_trips": 177
+    },
+    {
+      "source_route_id": "L17-R2",
+      "source_short_name": "P1",
+      "published_route_ids": [
+        "P1"
+      ],
+      "source_trips": 173
+    },
+    {
+      "source_route_id": "L18-R1",
+      "source_short_name": "F1",
+      "published_route_ids": [
+        "F1"
+      ],
+      "source_trips": 14
+    },
+    {
+      "source_route_id": "L18-R2",
+      "source_short_name": "F1",
+      "published_route_ids": [
+        "F1"
+      ],
+      "source_trips": 14
+    },
+    {
+      "source_route_id": "L20-R3",
+      "source_short_name": "KM15",
+      "published_route_ids": [
+        "KM15"
+      ],
+      "source_trips": 62
+    },
+    {
+      "source_route_id": "L20-R4",
+      "source_short_name": "KM15",
+      "published_route_ids": [
+        "KM15"
+      ],
+      "source_trips": 58
+    },
+    {
+      "source_route_id": "L21-R3",
+      "source_short_name": "S3",
+      "published_route_ids": [
+        "S3"
+      ],
+      "source_trips": 34
+    },
+    {
+      "source_route_id": "L21-R4",
+      "source_short_name": "S3",
+      "published_route_ids": [
+        "S3"
+      ],
+      "source_trips": 36
+    },
+    {
+      "source_route_id": "L24-R1",
+      "source_short_name": "A1",
+      "published_route_ids": [],
+      "source_trips": 0
+    },
+    {
+      "source_route_id": "L24-R2",
+      "source_short_name": "A1",
+      "published_route_ids": [],
+      "source_trips": 0
+    },
+    {
+      "source_route_id": "L26-R1",
+      "source_short_name": "R1",
+      "published_route_ids": [
+        "R1"
+      ],
+      "source_trips": 128
+    },
+    {
+      "source_route_id": "L26-R2",
+      "source_short_name": "R1",
+      "published_route_ids": [
+        "R1"
+      ],
+      "source_trips": 133
+    },
+    {
+      "source_route_id": "L27-R3",
+      "source_short_name": "S2",
+      "published_route_ids": [],
+      "source_trips": 0
+    },
+    {
+      "source_route_id": "L27-R4",
+      "source_short_name": "S2",
+      "published_route_ids": [],
+      "source_trips": 0
+    },
+    {
+      "source_route_id": "L33-R1",
+      "source_short_name": "V1",
+      "published_route_ids": [],
+      "source_trips": 0
+    },
+    {
+      "source_route_id": "L33-R2",
+      "source_short_name": "V1",
+      "published_route_ids": [],
+      "source_trips": 0
+    },
+    {
+      "source_route_id": "L34-R1",
+      "source_short_name": "L1",
+      "published_route_ids": [],
+      "source_trips": 0
+    },
+    {
+      "source_route_id": "L34-R2",
+      "source_short_name": "L1",
+      "published_route_ids": [],
+      "source_trips": 0
+    },
+    {
+      "source_route_id": "L36-R3",
+      "source_short_name": "A2",
+      "published_route_ids": [
+        "A2"
+      ],
+      "source_trips": 34
+    },
+    {
+      "source_route_id": "L36-R4",
+      "source_short_name": "A2",
+      "published_route_ids": [
+        "A2"
+      ],
+      "source_trips": 34
+    },
+    {
+      "source_route_id": "L37-R3",
+      "source_short_name": "C2",
+      "published_route_ids": [],
+      "source_trips": 0
+    },
+    {
+      "source_route_id": "L37-R4",
+      "source_short_name": "C2",
+      "published_route_ids": [],
+      "source_trips": 0
+    }
+  ],
+  "operator_json": {
+    "routeMapping": 20,
+    "routeVariants": 20,
+    "tripToRouteMapping": 2273,
+    "routeThresholds": 20
+  }
+}
